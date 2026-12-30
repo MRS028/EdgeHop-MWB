@@ -1,0 +1,55 @@
+[package]
+name = "edgehop"
+version = "0.2.0"
+edition = "2021"
+description = "Share one mouse, keyboard, clipboard, files and terminal between two Windows PCs on the same LAN"
+
+[lib]
+name = "edgehop"
+path = "src/lib.rs"
+
+[[bin]]
+name = "edgehop"
+path = "src/bin/edgehop.rs"
+
+[[bin]]
+name = "edgehop-cli"
+path = "src/bin/edgehop-cli.rs"
+
+[dependencies]
+snow = "0.10"
+blake2 = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_bytes = "0.11"
+serde_json = "1"
+postcard = { version = "1", features = ["alloc"] }
+getrandom = "0.3"
+socket2 = { version = "0.6", features = ["all"] }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem",
+  "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory",
+  "Win32_System_Ole", "Win32_System_Pipes", "Win32_System_Shutdown", "Win32_System_StationsAndDesktops",
+  "Win32_System_Threading", "Win32_System_Time", "Win32_System_IO", "Win32_System_Com", "Win32_System_SystemServices",
+  "Win32_UI_Accessibility", "Win32_UI_Controls", "Win32_UI_Controls_Dialogs", "Win32_UI_HiDpi", "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell", "Win32_UI_Shell_Common", "Win32_UI_WindowsAndMessaging",
+] }
+
+windows = { version = "0.62", features = [
+  "Win32_Foundation", "Win32_System_Com", "Win32_System_Ole", "Win32_System_Variant", "Win32_UI_Shell",
+] }
+
+[build-dependencies]
+winresource = "0.1"
+
+[features]
+# Lets the test suite drive the hooks with synthetic input and accept loopback. Never enable in a release.
+testhooks = []
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
