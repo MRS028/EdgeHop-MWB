@@ -211,6 +211,24 @@ fn main() {
     let d = f.simple(&Req::Delete(vec![format!("{dir}\\new")]));
     check("delete", d.is_ok() && f.list(&dir).unwrap().is_empty(), format!("{d:?}"));
 
+    // --- searching this PC from the other one ---
+    std::fs::create_dir_all(base.join("Quarterly Plans")).unwrap();
+    std::fs::write(base.join("Quarterly Plans/বাজেট Report.xlsx"), "12345").unwrap();
+    f.put(&[base.join("Quarterly Plans").to_string_lossy().into()], &dir, false, &p).unwrap();
+    let (mut tx, mut rx) = net::connect(agent, &psk).unwrap();
+    rx.timeout(Some(Duration::from_secs(20))).unwrap();
+    tx.send(&Open::Search).unwrap();
+    let mut find = |q: &str| -> Answer {
+        tx.send(&Ask { text: q.into() }).unwrap();
+        rx.recv().unwrap()
+    };
+    let a = find("বাজেট rep");
+    check("search finds a file by name", a.hits.iter().any(|h| h.folder == format!("{dir}\\Quarterly Plans") && h.size == 5 && h.mtime > 0), format!("{a:?}"));
+    let a = find("folder:quarterly");
+    check("search can look for folders only", a.total >= 1 && a.hits.iter().all(|h| h.dir), format!("{a:?}"));
+    check("a name that does not exist", find("zz-no-such-name").total == 0, String::new());
+    drop((tx, rx));
+
     // --- files through the clipboard ---
     let one = base.join("one.txt");
     std::fs::write(&one, "copied file").unwrap();

@@ -1,5 +1,5 @@
 //! The background program: one encrypted link, hooks, clipboard and tray icon.
-use super::{clip, drag, input, shell, util::*};
+use super::{clip, drag, input, shell, usn, util::*};
 use crate::config::{self, Config};
 use crate::net::{self, err, Rx, Tx};
 use crate::proto::*;
@@ -28,6 +28,9 @@ const M_HOTKEY: u32 = WM_APP + 2;
 const M_SETCLIP: u32 = WM_APP + 3;
 const M_BALLOON: u32 = WM_APP + 4;
 const M_LINK: u32 = WM_APP + 5;
+const M_STATUS: u32 = WM_APP + 6;
+const M_ACT: u32 = WM_APP + 7;
+const M_RELOAD: u32 = WM_APP + 8;
 const T_CLIP: usize = 1;
 const T_TRAY: usize = 2;
 
@@ -67,6 +70,48 @@ pub fn peer_name() -> String {
     std::fs::read_to_string(config::dir().join("peer")).ok()
         .and_then(|s| s.lines().nth(1).map(String::from)).unwrap_or_else(|| "the other PC".into())
 }
+fn window() -> HWND {
+    unsafe { FindWindowW(wide(CLASS).as_ptr(), std::ptr::null()) }
+}
+/// For the EdgeHop window: bit 0 connected, bit 1 cursor kept here. None when the agent is not running.
+pub fn status_bits() -> Option<u32> {
+    let h = window();
+    let mut r = 0;
+    let ok = !h.is_null() && unsafe { SendMessageTimeoutW(h, M_STATUS, 0, 0, SMTO_ABORTIFHUNG, 300, &mut r) } != 0;
+    ok.then_some(r as u32)
+}
+/// Same actions as the tray menu.
+pub fn act(id: usize) {
+    unsafe { PostMessageW(window(), M_ACT, id, 0) };
+}
+/// The settings file has changed.
+pub fn reload() {
+    unsafe { PostMessageW(window(), M_RELOAD, 0, 0) };
+}
+/// Asks a running agent to open the window. Works without administrator rights.
+pub fn open_window() -> bool {
+    let h = window();
+    !h.is_null() && unsafe { PostMessageW(h, open_message(), 0, 0) } != 0
+}
+fn open_message() -> u32 {
+    unsafe { RegisterWindowMessageW(wide("EdgeHopOpenWindow").as_ptr()) }
+}
+fn reload_config() {
+    let Ok(n) = Config::load() else { return };
+    if n.psk().is_err() {
+        return;
+    }
+    let old = std::mem::replace(&mut *CFG.get().unwrap().lock().unwrap(), n.clone());
+    if n.side != old.side {
+        input::set_side(n.side);
+        // Connecting again tells the other PC about the new layout.
+        if LINK.swap(0, SeqCst) != 0 {
+            input::linked(None);
+            unsafe { tray(NIM_MODIFY, None) };
+        }
+    }
+}
+
 fn open(o: &Open) -> io::Result<(Tx, Rx)> {
     let (mut tx, rx) = dial_peer(&cfg())?;
     tx.send(o)?;
@@ -189,6 +234,20 @@ fn serve(s: TcpStream) -> io::Result<()> {
                 let o = OFFERED.lock().unwrap();
                 v.iter().all(|p| o.contains(p))
             })?;
+        }
+        Open::Search => {
+            while let Ok(q) = rx.recv::<Ask>() {
+                let a = if c.allow_files {
+                    let mut a = usn::shared().answer(&q.text);
+                    a.hits.truncate(300);
+                    a.hits.iter_mut().for_each(usn::details);
+                    a
+                } else {
+                    Answer { error: Some("file access is turned off there".into()), ..Default::default() }
+                };
+                tx.send(&a)?;
+            }
+            usn::release(); // the index only takes memory while someone is searching
         }
         Open::Shell { .. } | Open::Run { .. } if !c.allow_shell => {
             tx.send(&Term::Err(b"Terminal access is turned off on the other PC.\r\n".to_vec()))?;
@@ -460,7 +519,9 @@ fn action(id: usize) {
         return;
     }
     match id {
-        1 => start_self(&["--files"], false),
+        1 => start_self(&["--app", "files"], false),
+        10 => start_self(&["--app", "search"], false),
+        11 => start_self(&["--app", "home"], false),
         2 => start_self(&["shell", "powershell"], true),
         3 => start_self(&["shell", "cmd"], true),
         4 => pull_waiting(),
@@ -472,7 +533,7 @@ fn action(id: usize) {
             let on = !input::PINNED.fetch_xor(true, SeqCst);
             balloon(if on { "The cursor now stays on this PC." } else { "The cursor can cross over again." });
         }
-        7 => start_self(&[], false),
+        7 => start_self(&["--app", "settings"], false),
         8 => unsafe {
             DestroyWindow(UI.load(SeqCst) as _);
         },
@@ -488,6 +549,9 @@ unsafe fn menu(h: HWND) {
         AppendMenuW(m, f, id, wide(t).as_ptr());
     };
     add(MF_STRING | MF_GRAYED, 0, &status());
+    add(MF_SEPARATOR, 0, "");
+    add(MF_STRING, 11, "Open EdgeHop");
+    add(MF_STRING, 10, "Search files\tCtrl+Alt+Shift+S");
     add(MF_SEPARATOR, 0, "");
     add(on, 9, "Switch mouse and keyboard\tCtrl+Alt+Home");
     add(on, 1, "Files on the other PC\tCtrl+Alt+Shift+F");
@@ -510,12 +574,16 @@ unsafe fn menu(h: HWND) {
 
 unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
     static TASKBAR: AtomicU32 = AtomicU32::new(0);
+    static OPEN: AtomicU32 = AtomicU32::new(0);
     match m {
         WM_CREATE => {
             let t = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
             TASKBAR.store(t, SeqCst);
             // Explorer has normal rights and we are elevated: without this its message never arrives.
             ChangeWindowMessageFilterEx(h, t, MSGFLT_ALLOW, null_mut());
+            // The Start menu entry runs with normal rights and may only ask for the window.
+            OPEN.store(open_message(), SeqCst);
+            ChangeWindowMessageFilterEx(h, OPEN.load(SeqCst), MSGFLT_ALLOW, null_mut());
             AddClipboardFormatListener(h);
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => input::refresh_monitors(),
@@ -550,16 +618,21 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             unbox::<()>(l);
             tray(NIM_MODIFY, None);
         }
+        M_STATUS => return linked() as isize | (input::PINNED.load(SeqCst) as isize) << 1,
+        M_ACT => action(w),
+        M_RELOAD => reload_config(),
         M_HOTKEY => action(match w as u16 {
             VK_HOME => 9,
             0x46 => 1,
             0x54 => 2,
             0x50 => 4,
             0x4C => 5,
+            0x53 => 10,
             _ => 0,
         }),
         M_TRAY => match l as u32 {
-            WM_RBUTTONUP | WM_LBUTTONUP => menu(h),
+            WM_RBUTTONUP => menu(h),
+            WM_LBUTTONUP => action(11),
             _ => {}
         },
         WM_CLOSE => {
@@ -570,6 +643,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             tray(NIM_DELETE, None);
             PostQuitMessage(0);
         }
+        _ if m == OPEN.load(SeqCst) && m != 0 => action(11),
         _ if m == TASKBAR.load(SeqCst) && m != 0 => show_icon(h),
         _ => return DefWindowProcW(h, m, w, l),
     }

@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 fn main() {
-    use edgehop::win::{agent, install, ui_files, ui_setup, util};
+    use edgehop::win::{agent, app, install, util};
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("--agent") => {
@@ -11,16 +11,25 @@ fn main() {
                 std::process::exit(1);
             }
         }
-        Some("--files") => ui_files::run_window(),
         Some("--uninstall") if install::elevated() => install::uninstall(),
         Some("--uninstall") => {
             install::relaunch("--uninstall");
         }
         // The signed-in user is passed along, because elevation may switch to another account.
-        Some("--setup") if install::elevated() => ui_setup::run(a.get(1).cloned().unwrap_or_else(install::who)),
-        _ if install::elevated() => ui_setup::run(install::who()),
+        Some("--app") => {
+            let page = a.get(1).map_or("home", |s| s);
+            let user = a.get(2).cloned().unwrap_or_else(install::who);
+            if install::elevated() {
+                app::run(page, user);
+            } else {
+                install::relaunch(&format!("--app {page} \"{user}\""));
+            }
+        }
+        // Started by hand. The installed copy asks the running agent, which needs no confirmation by Windows.
+        _ if install::is_installed() && agent::open_window() => {}
+        _ if install::elevated() => app::run("home", install::who()),
         _ => {
-            install::relaunch(&format!("--setup \"{}\"", install::who()));
+            install::relaunch(&format!("--app home \"{}\"", install::who()));
         }
     }
 }

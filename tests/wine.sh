@@ -4,7 +4,7 @@ set -e
 BIN=$(realpath "$1"); KEY=ABCD-EFGH-JKMN-PQRS-TVWX
 RUN=run$(date +%s)
 PREFIX=${WINEPREFIX:-/tmp/wp}
-W="env -i HOME=$HOME PATH=/usr/bin:/bin DISPLAY=:77 LANG=C.UTF-8 WINEPREFIX=$PREFIX WINEDEBUG=-all EDGEHOP_HOME=C:\\edgehop-test\\$RUN EDGEHOP_PEER_PORT=47821 /usr/lib/wine/wine64"
+W="env -i HOME=$HOME PATH=/usr/bin:/bin DISPLAY=:77 LANG=C.UTF-8 WINEPREFIX=$PREFIX WINEDEBUG=-all EDGEHOP_HOME=C:\\edgehop-test\\$RUN EDGEHOP_PEER_PORT=47821 EDGEHOP_DRIVES=C /usr/lib/wine/wine64"
 P=$PREFIX/drive_c/edgehop-test/$RUN
 mkdir -p "$P"
 echo "{\"id\":\"WINE\",\"name\":\"Wine PC\",\"key\":\"$KEY\",\"side\":\"right\",\"port\":47820}" > "$P/config.json"

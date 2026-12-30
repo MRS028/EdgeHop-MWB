@@ -94,6 +94,15 @@ pub fn scratch() -> PathBuf {
 pub fn open_normal(p: &std::path::Path) {
     let _ = std::process::Command::new("explorer.exe").arg(p).spawn();
 }
+/// Starts console programs without their black window.
+pub trait NoWindow {
+    fn no_window(&mut self) -> &mut Self;
+}
+impl NoWindow for std::process::Command {
+    fn no_window(&mut self) -> &mut Self {
+        self.creation_flags(CREATE_NO_WINDOW)
+    }
+}
 pub fn hidden(cmd: &str, args: &[&str]) -> io::Result<()> {
     let o = std::process::Command::new(cmd).args(args).creation_flags(CREATE_NO_WINDOW).output()?;
     if o.status.success() {
@@ -124,16 +133,6 @@ pub fn class(name: &str, proc_: WNDPROC) {
         c.hIcon = LoadIconW(hinst(), 1 as _);
         c.hbrBackground = (COLOR_BTNFACE + 1) as _;
         RegisterClassW(&c);
-    }
-}
-#[allow(clippy::too_many_arguments)]
-pub fn child(parent: HWND, cls: &str, text: &str, style: u32, id: i32, r: (i32, i32, i32, i32), f: HFONT) -> HWND {
-    unsafe {
-        let ex = if cls == "EDIT" { WS_EX_CLIENTEDGE } else { 0 };
-        let h = CreateWindowExW(ex, wide(cls).as_ptr(), wide(text).as_ptr(), WS_CHILD | WS_VISIBLE | style,
-            px(r.0), px(r.1), px(r.2), px(r.3), parent, id as usize as _, hinst(), null());
-        SendMessageW(h, WM_SETFONT, f as usize, 1);
-        h
     }
 }
 pub fn text_of(h: HWND) -> String {

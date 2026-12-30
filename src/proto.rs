@@ -36,6 +36,8 @@ pub enum Open {
     Control(Hello),
     Clip,
     Files,
+    /// Search file names; then `Ask` / `Answer` until the connection closes.
+    Search,
     Shell { program: String, cols: u16, rows: u16 },
     Run { command: String },
 }
@@ -100,6 +102,29 @@ pub enum Resp {
     Ok,
     Err(String),
     List(Vec<Entry>),
+}
+
+#[derive(Serialize, Deserialize, Debug)]
+pub struct Ask {
+    pub text: String,
+}
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct Hit {
+    pub name: String,
+    pub folder: String,
+    pub dir: bool,
+    pub size: u64,
+    pub mtime: i64,
+}
+#[derive(Serialize, Deserialize, Debug, Clone, Default)]
+pub struct Answer {
+    pub hits: Vec<Hit>,
+    /// All matches, of which `hits` are the best.
+    pub total: u64,
+    /// Files known altogether.
+    pub files: u64,
+    pub ms: f32,
+    pub error: Option<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug)]

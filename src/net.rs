@@ -8,7 +8,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 const PATTERN: &str = "Noise_NNpsk0_25519_ChaChaPoly_BLAKE2s";
-const PROLOGUE: &[u8] = b"edgehop/2";
+const PROLOGUE: &[u8] = b"edgehop/3";
 const PART: usize = 65_000;
 const MAX_MSG: usize = 80 << 20;
 

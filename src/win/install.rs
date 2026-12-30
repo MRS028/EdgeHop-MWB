@@ -127,7 +127,39 @@ pub fn install(user: &str) -> io::Result<()> {
         ("UninstallString", &format!("\"{exe}\" --uninstall"))] {
         hidden("reg", &["add", UNINSTALL, "/v", n, "/d", v, "/f"])?;
     }
-    // Start it the same way Windows will after a restart, and make sure that really works.
+    if let Err(e) = shortcut(&exe) {
+        log(format!("start menu entry: {e}"));
+    }
+    start_agent()
+}
+
+pub fn is_installed() -> bool {
+    cfg!(feature = "testhooks") && std::env::var_os("EDGEHOP_FIRST_RUN").is_none() || std::env::current_exe().is_ok_and(|e| e.parent().is_some_and(|p| p.to_string_lossy().eq_ignore_ascii_case(&program_dir().to_string_lossy())))
+}
+fn start_menu() -> PathBuf {
+    crate::config::dir().with_file_name("Microsoft").join("Windows\\Start Menu\\Programs\\EdgeHop.lnk")
+}
+fn shortcut(exe: &str) -> windows::core::Result<()> {
+    use windows::core::{Interface, HSTRING};
+    use windows::Win32::System::Com::*;
+    use windows::Win32::UI::Shell::{IShellLinkW, ShellLink};
+    unsafe {
+        let init = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+        let r = (|| {
+            let l: IShellLinkW = CoCreateInstance(&ShellLink, None, CLSCTX_ALL)?;
+            l.SetPath(&HSTRING::from(exe))?;
+            l.SetDescription(&HSTRING::from("One mouse, keyboard and clipboard for two PCs"))?;
+            l.cast::<IPersistFile>()?.Save(&HSTRING::from(start_menu().as_os_str()), true)
+        })();
+        if init.is_ok() {
+            CoUninitialize();
+        }
+        r
+    }
+}
+
+/// Starts the agent the same way Windows will after a restart, and makes sure that really works.
+pub fn start_agent() -> io::Result<()> {
     hidden("schtasks", &["/Run", "/TN", "EdgeHop"])?;
     for _ in 0..50 {
         if unsafe { !FindWindowW(wide(agent::CLASS).as_ptr(), null()).is_null() } {
@@ -147,6 +179,7 @@ pub fn uninstall() {
     let _ = hidden("netsh", &["advfirewall", "firewall", "delete", "rule", "name=EdgeHop"]);
     let _ = hidden("reg", &["delete", UNINSTALL, "/f"]);
     let _ = std::fs::remove_dir_all(crate::config::dir());
+    let _ = std::fs::remove_file(start_menu());
     let _ = std::fs::remove_dir_all(scratch());
     message(null_mut(), "EdgeHop has been removed.", MB_ICONINFORMATION);
     // The running file cannot delete itself; a short-lived helper does it after we exit.
