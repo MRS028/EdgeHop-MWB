@@ -29,6 +29,7 @@ const M_SETCLIP: u32 = WM_APP + 3;
 const M_BALLOON: u32 = WM_APP + 4;
 const M_LINK: u32 = WM_APP + 5;
 const T_CLIP: usize = 1;
+const T_TRAY: usize = 2;
 
 static CFG: OnceLock<Mutex<Config>> = OnceLock::new();
 static UI: AtomicIsize = AtomicIsize::new(0);
@@ -388,7 +389,7 @@ pub fn human(b: u64) -> String {
 
 // ---- tray and window ----
 
-unsafe fn tray(op: NOTIFY_ICON_MESSAGE, note: Option<&str>) {
+unsafe fn tray(op: NOTIFY_ICON_MESSAGE, note: Option<&str>) -> bool {
     let mut n: NOTIFYICONDATAW = std::mem::zeroed();
     n.cbSize = std::mem::size_of::<NOTIFYICONDATAW>() as u32;
     n.hWnd = UI.load(SeqCst) as _;
@@ -405,7 +406,15 @@ unsafe fn tray(op: NOTIFY_ICON_MESSAGE, note: Option<&str>) {
         copy(&mut n.szInfoTitle, "EdgeHop");
         copy(&mut n.szInfo, t);
     }
-    Shell_NotifyIconW(op, &n);
+    Shell_NotifyIconW(op, &n) != 0
+}
+/// Right after logon the taskbar may not exist yet; keep trying until the icon is really there.
+unsafe fn show_icon(h: HWND) {
+    if tray(NIM_ADD, None) || tray(NIM_MODIFY, None) {
+        KillTimer(h, T_TRAY);
+    } else {
+        SetTimer(h, T_TRAY, 2000, None);
+    }
 }
 fn copy(dst: &mut [u16], s: &str) {
     let max = dst.len() - 1;
@@ -503,7 +512,10 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
     static TASKBAR: AtomicU32 = AtomicU32::new(0);
     match m {
         WM_CREATE => {
-            TASKBAR.store(RegisterWindowMessageW(wide("TaskbarCreated").as_ptr()), SeqCst);
+            let t = RegisterWindowMessageW(wide("TaskbarCreated").as_ptr());
+            TASKBAR.store(t, SeqCst);
+            // Explorer has normal rights and we are elevated: without this its message never arrives.
+            ChangeWindowMessageFilterEx(h, t, MSGFLT_ALLOW, null_mut());
             AddClipboardFormatListener(h);
         }
         WM_DISPLAYCHANGE | WM_SETTINGCHANGE => input::refresh_monitors(),
@@ -511,6 +523,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             // One copy often raises several updates; act once it is quiet.
             SetTimer(h, T_CLIP, 80, None);
         }
+        WM_TIMER if w == T_TRAY => show_icon(h),
         WM_TIMER if w == T_CLIP => {
             KillTimer(h, T_CLIP);
             if !linked() || !cfg().sync_clipboard || clip::sequence() == OWN_CLIP_SEQ.load(SeqCst) {
@@ -530,7 +543,9 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
                 OWN_CLIP_SEQ.store(clip::sequence(), SeqCst);
             }
         }
-        M_BALLOON => tray(NIM_MODIFY, Some(&unbox::<String>(l))),
+        M_BALLOON => {
+            tray(NIM_MODIFY, Some(&unbox::<String>(l)));
+        }
         M_LINK => {
             unbox::<()>(l);
             tray(NIM_MODIFY, None);
@@ -555,7 +570,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             tray(NIM_DELETE, None);
             PostQuitMessage(0);
         }
-        _ if m == TASKBAR.load(SeqCst) && m != 0 => tray(NIM_ADD, None),
+        _ if m == TASKBAR.load(SeqCst) && m != 0 => show_icon(h),
         _ => return DefWindowProcW(h, m, w, l),
     }
     0
@@ -583,14 +598,22 @@ pub fn run() -> io::Result<()> {
             return Err(io::Error::last_os_error());
         }
         UI.store(h as isize, SeqCst);
-        tray(NIM_ADD, None);
+        show_icon(h);
         drag::init();
         input::start(h as isize, M_HOTKEY);
         let _ = std::fs::remove_dir_all(scratch().join("clip"));
-        if let Err(e) = network() {
-            log(format!("network: {e}"));
-            balloon(format!("EdgeHop cannot listen on the network: {e}"));
-        }
+        spawn(|| {
+            // At startup the network service may need a moment; a single failure must not be final.
+            let mut told = false;
+            while let Err(e) = network() {
+                if !told {
+                    told = true;
+                    log(format!("network: {e}"));
+                    balloon(format!("EdgeHop cannot listen on the network yet and keeps trying: {e}"));
+                }
+                std::thread::sleep(Duration::from_secs(5));
+            }
+        });
         log("started");
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {

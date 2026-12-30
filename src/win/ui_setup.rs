@@ -97,7 +97,7 @@ unsafe fn save(h: HWND) {
     EnableWindow(h, 1);
     match r {
         Ok(()) => {
-            message(h, "EdgeHop is running. Look for its icon near the clock.\n\nDo the same on the other PC with the same code; they will find each other.", MB_ICONINFORMATION);
+            message(h, "EdgeHop is running and will start by itself every time you sign in to Windows. Look for its icon near the clock.\n\nDo the same on the other PC with the same code; they will find each other.", MB_ICONINFORMATION);
             DestroyWindow(h);
         }
         Err(e) => {

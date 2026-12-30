@@ -109,7 +109,7 @@ pub fn install(user: &str) -> io::Result<()> {
 <Task version="1.3" xmlns="http://schemas.microsoft.com/windows/2004/02/mit/task">
 <Triggers><LogonTrigger><Enabled>true</Enabled><UserId>{u}</UserId></LogonTrigger></Triggers>
 <Principals><Principal id="A"><UserId>{u}</UserId><LogonType>InteractiveToken</LogonType><RunLevel>HighestAvailable</RunLevel></Principal></Principals>
-<Settings><MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><Priority>4</Priority></Settings>
+<Settings><MultipleInstancesPolicy>Parallel</MultipleInstancesPolicy><DisallowStartIfOnBatteries>false</DisallowStartIfOnBatteries><StopIfGoingOnBatteries>false</StopIfGoingOnBatteries><StartWhenAvailable>true</StartWhenAvailable><ExecutionTimeLimit>PT0S</ExecutionTimeLimit><RestartOnFailure><Interval>PT1M</Interval><Count>10</Count></RestartOnFailure><Priority>4</Priority></Settings>
 <Actions Context="A"><Exec><Command>{e}</Command><Arguments>--agent</Arguments></Exec></Actions>
 </Task>"#,
         u = xml(user), e = xml(&exe)
@@ -127,7 +127,15 @@ pub fn install(user: &str) -> io::Result<()> {
         ("UninstallString", &format!("\"{exe}\" --uninstall"))] {
         hidden("reg", &["add", UNINSTALL, "/v", n, "/d", v, "/f"])?;
     }
-    hidden("schtasks", &["/Run", "/TN", "EdgeHop"])
+    // Start it the same way Windows will after a restart, and make sure that really works.
+    hidden("schtasks", &["/Run", "/TN", "EdgeHop"])?;
+    for _ in 0..50 {
+        if unsafe { !FindWindowW(wide(agent::CLASS).as_ptr(), null()).is_null() } {
+            return Ok(());
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
+    Err(err(format!("the startup task was created, but EdgeHop did not start.\nSee {}", crate::config::dir().join("edgehop.log").display())))
 }
 
 pub fn uninstall() {
