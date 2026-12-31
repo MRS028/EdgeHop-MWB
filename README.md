@@ -1,62 +1,73 @@
-# EdgeHop
+# EdgeHop MWB
 
-একই রাউটারে থাকা দুটো Windows 11 পিসি এক মাউস আর এক কিবোর্ড দিয়ে চালানোর হালকা সফটওয়্যার। Rust-এ লেখা, ইন্টারনেট বা আলাদা সার্ভার লাগে না।
+**One mouse. One keyboard. Two PCs.**
 
-## কী কী করা যায়
+EdgeHop is a lightweight Windows application, written in Rust, that lets you control two PCs on the same local network with a single mouse and keyboard. Move the cursor past the edge of the screen and it continues on the other PC. No cables, no external server and no internet connection required.
 
-- **Search:** নামের যেকোনো অংশ লিখলেই ফাইল খুঁজে দেয়, এই পিসিতে বা অন্যটায়
-- স্ক্রিনের কিনারা দিয়ে মাউস অন্য পিসিতে নেওয়া, কিবোর্ডও সাথে যায়
-- লেখা, ছবি আর ফাইল কপি-পেস্ট
-- ফাইল মাউসে টেনে (drag) কিনারা পার করে অন্য পিসির ফোল্ডার বা ডেস্কটপে ছেড়ে দেওয়া, দুই দিকেই
-- অন্য পিসির ফাইল দেখা, আপলোড, ডাউনলোড, নাম বদলানো, মোছা (Recycle Bin-এ যায়) আর সরাসরি এডিট করা
-- অন্য পিসির PowerShell বা CMD, Administrator হিসেবে
+[**Download the latest release**](https://github.com/MRS028/EdgeHop-MWB/releases/latest)
 
-## ইনস্টল
+## Features
 
-1. `bin` ফোল্ডারের `edgehop.exe` আর `edgehop-cli.exe` দুটোই পিসি ও ল্যাপটপে কপি করুন (একই ফোল্ডারে রাখবেন)।
-2. **প্রথম পিসিতে** `edgehop.exe` চালান, UAC-তে Yes দিন। **Create new code** চাপুন, কোডটা লিখে রাখুন। অন্য পিসি কোন পাশে আছে বেছে **Save and start** চাপুন।
-3. **দ্বিতীয় পিসিতে** একইভাবে চালিয়ে **একই কোড** লিখুন, পাশটা উল্টো দিন (একটায় right হলে অন্যটায় left)।
-4. কয়েক সেকেন্ডে দুটো নিজেরাই যুক্ত হবে। ঘড়ির পাশের আইকনে অবস্থা দেখা যায়।
+- **Shared mouse and keyboard:** cross from one PC to the other at the screen edge.
+- **Shared clipboard:** copy text, images and files on one PC, paste them on the other.
+- **Drag and drop:** drag files across the screen edge into a folder or onto the desktop, in both directions.
+- **Instant file search:** find files by any part of their name, on this PC or the connected one.
+- **Remote files:** browse, upload, download, rename, delete and edit files on the other PC.
+- **Remote terminal:** open PowerShell or Command Prompt on the other PC with administrator rights.
+- **Automatic discovery and startup:** paired PCs find each other, and EdgeHop starts when you sign in.
+- **One window for everything:** a home page with all features, in dark and light mode.
 
-পিসি রিস্টার্ট হলে Windows-এ লগইন করার পর নিজে নিজে চালু হবে। ট্রে মেনুর **Exit** দিয়ে বন্ধ করলে পরের লগইন পর্যন্ত বন্ধ থাকে। না পেলে সেটিংসে অন্য পিসির IP লিখে দিন (`ipconfig` দিয়ে দেখা যায়)। কিছু রাউটারে "AP isolation" চালু থাকলে ডিভাইসগুলো একে অন্যকে দেখতে পায় না, সেটা বন্ধ করতে হবে।
+## Requirements
 
-## নতুন ভার্সনে যাওয়া
+- Two PCs running Windows 11, connected to the same router
+- Administrator rights for installation
+- The same EdgeHop version on both PCs
 
-দুই পিসিতেই নতুন `edgehop.exe` চালিয়ে **Save and start** চাপুন। কোড আগেরটাই থাকবে, আর পুরোনো Setu থাকলে সেটা নিজে থেকে সরে যাবে। দুই পিসিতে একই ভার্সন লাগবে।
+## Installation
 
-## Search
+1. Download `edgehop.exe` and `edgehop-cli.exe` from the [latest release](https://github.com/MRS028/EdgeHop-MWB/releases/latest) and place both in the same folder on each PC.
+2. **On the first PC,** run `edgehop.exe` and open **Settings**. Select **Create new code**, choose where the other PC is, and select **Save and start**.
+3. **On the second PC,** do the same, but enter the code from the first PC and choose the opposite position.
 
-`Ctrl+Alt+Shift+S` চাপুন বা EdgeHop খুলে **Search**-এ যান। প্রথমবার ফাইলের তালিকা পড়তে কয়েক সেকেন্ড লাগতে পারে, এরপর শুধু নতুন বদলগুলো পড়ে।
+The PCs connect within a few seconds. The status is shown on the home page and in the tray icon.
 
-| লিখলে | পাবেন |
+> The executables are not digitally signed, so Windows SmartScreen may show a warning. Download EdgeHop only from this repository.
+
+**If the PCs do not find each other,** enter the other PC's IP address in Settings (run `ipconfig` to find it), and make sure that "AP isolation" is turned off in your router.
+
+**To update,** run the new `edgehop.exe` on both PCs, select **Set it up**, then **Save and start**. Your pairing code is kept.
+
+**To uninstall,** go to Windows Settings > Apps > EdgeHop.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
 |---|---|
-| `report 2026` | নামে দুটো শব্দই আছে |
-| `*.pdf` বা `ext:jpg;png` | নির্দিষ্ট ধরনের ফাইল |
-| `folder: photos` | শুধু ফোল্ডার (`file:` দিলে শুধু ফাইল) |
-| `projects\` | ওই ফোল্ডারের ভেতরের সব |
+| `Ctrl+Alt+Home` | Move the mouse and keyboard to the other PC, or back |
+| `Ctrl+Alt+Shift+S` | Search files |
+| `Ctrl+Alt+Shift+F` | Browse files on the other PC |
+| `Ctrl+Alt+Shift+T` | Open PowerShell on the other PC |
+| `Ctrl+Alt+Shift+P` | Fetch large copied files into `Downloads\EdgeHop` |
+| `Ctrl+Alt+Shift+L` | Lock both PCs |
 
-Enter চাপলে খোলে, Ctrl+Enter চাপলে ফোল্ডারে দেখায়। NTFS ড্রাইভের ফাইল তালিকা সরাসরি পড়া হয়। কোনো NTFS ড্রাইভে Windows-এর change journal বন্ধ থাকলে সেটা চালু করা হয় (৩২ MB)। অন্য ধরনের ড্রাইভ (exFAT) প্রতিবার ঘুরে দেখতে হয়, তাই ধীর।
+Copied files of up to 200 MB transfer automatically. The limit can be changed in Settings; for larger files, EdgeHop shows a notification and waits for `Ctrl+Alt+Shift+P`.
 
-## শর্টকাট
+## Search syntax
 
-| শর্টকাট | কাজ |
+| Query | Finds |
 |---|---|
-| Ctrl+Alt+Home | মাউস-কিবোর্ড অন্য পিসিতে নেওয়া বা ফিরিয়ে আনা |
-| Ctrl+Alt+Shift+S | ফাইল খোঁজা |
-| Ctrl+Alt+Shift+F | অন্য পিসির ফাইল |
-| Ctrl+Alt+Shift+T | অন্য পিসির PowerShell (Admin) |
-| Ctrl+Alt+Shift+P | বড় ফাইল নিয়ে আসা (`Downloads\EdgeHop`-তে) |
-| Ctrl+Alt+Shift+L | দুই পিসি একসাথে লক |
+| `report 2026` | Names containing both words |
+| `*.pdf` or `ext:jpg;png` | Specific file types |
+| `folder: photos` | Folders only (use `file:` for files only) |
+| `projects\` | Everything inside a matching folder |
 
-কপি করা ফাইল ২০০ MB পর্যন্ত নিজেই চলে আসে (সেটিংসে বদলানো যায়); তার বেশি হলে নোটিফিকেশন আসে।
+Press `Enter` to open a result, or `Ctrl+Enter` to show it in its folder.
 
-## মাউসে টেনে ফাইল নেওয়া
+On NTFS drives, EdgeHop reads the file table directly and then follows the Windows change journal. If a drive has no active journal, EdgeHop enables one (32 MB). Drives with other file systems, such as exFAT, are scanned folder by folder, which is slower.
 
-Explorer বা ডেস্কটপ থেকে ফাইল ধরে, বোতাম চেপে রেখেই স্ক্রিনের কিনারা পার করুন। অন্য পিসিতে খোলা ফোল্ডার বা ডেস্কটপের ওপর ছাড়লে সেখানেই কপি হয়। অন্য কোথাও ছাড়লে `Downloads\EdgeHop`-এ যায়। ফোল্ডারের ভেতরের কোনো সাব-ফোল্ডারের আইকনে ছাড়লেও ফাইল খোলা ফোল্ডারটাতেই যায়। একই নামের ফাইল থাকলে মুছে যায় না, নতুনটার নামে (2) বসে।
+## Command line
 
-## কমান্ড লাইন
-
-Administrator টার্মিনাল থেকে, `C:\Program Files\EdgeHop` ফোল্ডারে:
+Run these commands from an administrator terminal in `C:\Program Files\EdgeHop`:
 
 ```
 edgehop-cli shell cmd
@@ -66,47 +77,51 @@ edgehop-cli get D:\Projects\a.zip C:\Temp
 edgehop-cli put C:\Temp\b.zip D:\Inbox
 ```
 
-## নিরাপত্তা
+## Security
 
-- সব ট্রাফিক এনক্রিপ্টেড (Noise NNpsk0, ChaCha20-Poly1305)। কোড না মিললে সংযোগই হয় না।
-- **কোডটা Administrator পাসওয়ার্ডের মতো গোপন রাখুন।** একই নেটওয়ার্কে কারও কাছে এটা থাকলে সে দুই পিসিই চালাতে পারবে। টার্মিনাল ও ফাইলের অনুমতি সেটিংস থেকে বন্ধ করা যায়।
-- কোড থাকে `C:\ProgramData\EdgeHop`-তে, শুধু Administrator পড়তে পারে। Password manager গোপন হিসেবে চিহ্নিত করা কপি পাঠানো হয় না।
+- All connections are encrypted and authenticated with the Noise Protocol Framework (`NNpsk0`, ChaCha20-Poly1305). A PC without the correct pairing code cannot connect.
+- **Treat the pairing code like an administrator password.** Anyone on your network who has it can control both PCs.
+- Settings are stored in `C:\ProgramData\EdgeHop`, readable by administrators only.
+- Clipboard sharing, file access and the terminal can each be turned off in Settings.
+- Clipboard content that password managers mark as confidential is not shared.
 
-## সীমাবদ্ধতা
+## Known limitations
 
-- UAC prompt, লক স্ক্রিন আর Ctrl+Alt+Del দূর থেকে চালানো যায় না। তখন মাউস নিজে থেকে ফিরে আসে।
-- একসাথে দুটো পিসি।
-- `.exe`-তে ডিজিটাল সিগনেচার নেই, তাই SmartScreen সতর্ক করতে পারে।
+- EdgeHop connects two PCs at a time.
+- UAC prompts, the lock screen and `Ctrl+Alt+Del` cannot be controlled remotely. The cursor returns to your PC when one appears.
+- EdgeHop starts after you sign in, so it is not available on the sign-in screen.
 
-## নিজে বিল্ড করা
+## Building from source
 
-[Rust](https://rustup.rs) বসিয়ে:
+Install [Rust](https://rustup.rs) with the Visual Studio C++ Build Tools, then run:
 
 ```
 cargo build --release
 cargo test
 ```
 
-`tests/wine.sh` Linux-এ Wine দিয়ে আসল `.exe` পরীক্ষা করে (`--features testhooks` দিয়ে বানানো বিল্ড লাগে; ওই বিল্ড কখনো ব্যবহার করবেন না)।
+`tests/wine.sh` runs end-to-end tests of the Windows build on Linux under Wine. It needs a build made with `--features testhooks`; never use such a build outside of testing.
 
-## কোড
+## Project structure
 
-| ফাইল | কাজ |
+| Path | Purpose |
 |---|---|
-| `src/net.rs`, `proto.rs`, `discover.rs` | এনক্রিপ্টেড সংযোগ, মেসেজ, অন্য পিসি খোঁজা |
-| `src/edge.rs` | স্ক্রিনের কিনারার হিসাব |
-| `src/files.rs` | ফাইল ট্রান্সফার |
-| `src/win/agent.rs` | ব্যাকগ্রাউন্ড প্রোগ্রাম ও ট্রে |
-| `src/win/input.rs` | মাউস ও কিবোর্ড |
-| `src/win/drag.rs` | মাউসে টেনে ফাইল নেওয়া |
-| `src/win/clip.rs`, `shell.rs` | ক্লিপবোর্ড, টার্মিনাল |
-| `src/index.rs`, `src/win/usn.rs` | সার্চ: তালিকা ও NTFS পড়া |
-| `src/win/app/` | উইন্ডো: `mod.rs` কাঠামো, `ui.rs` আঁকার টুল, বাকিগুলো একেকটা পাতা |
-| `src/win/install.rs` | ইনস্টল ও আনইনস্টল |
+| `src/net.rs`, `src/proto.rs`, `src/discover.rs` | Encrypted connection, messages, discovery |
+| `src/edge.rs` | Screen edge geometry |
+| `src/files.rs` | File transfer |
+| `src/index.rs`, `src/win/usn.rs` | Search index and NTFS reader |
+| `src/win/agent.rs` | Background process and tray icon |
+| `src/win/input.rs`, `src/win/drag.rs` | Mouse, keyboard and drag and drop |
+| `src/win/clip.rs`, `src/win/shell.rs` | Clipboard and terminal |
+| `src/win/app/` | Application window and its pages |
+| `src/win/install.rs` | Installation and removal |
 
-### নতুন ফিচার যোগ করা
+### Adding a feature
 
-`src/win/app/`-এ নতুন ফাইলে `Page` trait বানান, `mod.rs`-এর `pages()`-এ যোগ করুন, আর সরাসরি খুলতে চাইলে নামটা `PAGE_IDS`-এ দিন। সাইডবারে নিজে থেকে চলে আসবে। হোম পেজে কার্ড চাইলে `home.rs`-এ দিন।
+1. Implement the `Page` trait in a new file in `src/win/app/`.
+2. Add the page to `pages()` in `src/win/app/mod.rs`. It then appears in the sidebar.
+3. Optionally, add its name to `PAGE_IDS` so that it can be opened directly, and add a card in `home.rs`.
 
-আনইনস্টল: Windows Settings > Apps > EdgeHop.
-# EdgeHop-MWB
+## Author
+
+Developed by [Md. Rifat Sheikh](https://github.com/MRS028).
