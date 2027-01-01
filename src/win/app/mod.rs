@@ -206,27 +206,18 @@ impl App {
     }
 }
 
-/// Comes alive as soon as GitHub has a newer release; true when it was clicked.
+/// Only there while GitHub has a newer release that can be fetched; true when it was clicked.
 fn update_button(ui: &mut Ui, r: Rect) -> bool {
     use update::Step;
     let t = ui.t;
     let s = update::state();
-    let online = s.online == Some(true);
-    let ready = online && s.release.is_some() && s.step == Step::Idle;
-    let label = match (s.step, &s.release, s.online) {
-        (Step::Loading(p), ..) => format!("Downloading {p}%"),
-        (Step::Installing, ..) => "Installing...".into(),
-        (_, Some(n), _) => format!("Update to {}", n.version),
-        _ => "Update".into(),
+    let label = match (s.step, &s.release) {
+        (Step::Loading(p), _) => format!("Downloading {p}%"),
+        (Step::Installing, _) => "Installing...".into(),
+        (Step::Idle, Some(n)) if s.online == Some(true) => format!("Update to {}", n.version),
+        _ => return false,
     };
-    let note = match (&s.release, s.online) {
-        (_, None) => "looking for updates",
-        (_, Some(false)) => "no internet",
-        (Some(_), _) => "update ready",
-        _ if s.unsure => "will check again",
-        _ => "up to date",
-    };
-    ui.text(rect(r.x + 4.0, r.y - 24.0, r.w - 8.0, 20.0), &format!("{}, {note}", update::VERSION), 12.0, false, t.muted, Align::Left);
+    let ready = s.step == Step::Idle;
     let hit = ui.icon_button(r, Some(icons::DOWN), &label, ready, ready);
     if let Step::Loading(p) = s.step {
         ui.fill(rect(r.x, r.y + r.h - 3.0, r.w * p as f32 / 100.0, 3.0), 1.5, t.accent);
