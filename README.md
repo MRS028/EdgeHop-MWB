@@ -14,6 +14,7 @@ EdgeHop is a lightweight Windows application, written in Rust, that lets you con
 - **Instant file search:** find files by any part of their name, on this PC or the connected one.
 - **Remote files:** browse, upload, download, rename, delete and edit files on the other PC.
 - **Remote terminal:** open PowerShell or Command Prompt on the other PC with administrator rights.
+- **Window layout:** divide each screen into zones, hold `Shift` while dragging a window to drop it into one, and save whole arrangements to restore later.
 - **Built-in updates:** an Update button appears as soon as a new release is on GitHub. One click installs it.
 - **Automatic discovery and startup:** paired PCs find each other, and EdgeHop starts when you sign in.
 - **One window for everything:** a home page with all features, in dark and light mode.
@@ -50,8 +51,22 @@ The PCs connect within a few seconds. The status is shown on the home page and i
 | `Ctrl+Alt+Shift+T` | Open PowerShell on the other PC |
 | `Ctrl+Alt+Shift+P` | Fetch large copied files into `Downloads\EdgeHop` |
 | `Ctrl+Alt+Shift+L` | Lock both PCs |
+| `Ctrl+Alt+Shift+Z` | Put windows back as in the first saved arrangement |
+| `Shift` while dragging a window | Show the zones and drop the window into one |
 
 Copied files of up to 200 MB transfer automatically. The limit can be changed in Settings; for larger files, EdgeHop shows a notification and waits for `Ctrl+Alt+Shift+P`.
+
+## Window layout
+
+Open **Window layout** in the sidebar. Each screen has its own layout, and everything is saved automatically.
+
+- **Choose a layout** from the ready-made ones, or build your own: point at a zone to split or remove it, and drag the lines between zones.
+- **Place a window:** start dragging it, hold `Shift`, and let it go over a zone.
+- **Resize:** drag the edge of a window in a zone, and its neighbours resize with it.
+- **Programs remember their zone:** the next time you open one, its window goes back there. Drag it out without `Shift` to end this.
+- **Saved arrangements** record where all open windows are. **Restore** puts them back; programs that are not open are listed, not started.
+
+Layouts work on the PC where you set them up, while EdgeHop is running.
 
 ## Search syntax
 
@@ -102,7 +117,7 @@ cargo build --release
 cargo test
 ```
 
-`tests/wine.sh` runs end-to-end tests of the Windows build on Linux under Wine. It needs a build made with `--features testhooks`; never use such a build outside of testing.
+`tests/wine.sh` and `tests/zones.sh` run end-to-end tests of the Windows build on Linux under Wine. They need a build made with `--features testhooks`; never use such a build outside of testing.
 
 ## Project structure
 
@@ -114,6 +129,7 @@ cargo test
 | `src/index.rs`, `src/win/usn.rs` | Search index and NTFS reader |
 | `src/win/agent.rs` | Background process and tray icon |
 | `src/win/input.rs`, `src/win/drag.rs` | Mouse, keyboard and drag and drop |
+| `src/zones.rs`, `src/win/zones.rs` | Window layouts |
 | `src/win/clip.rs`, `src/win/shell.rs` | Clipboard and terminal |
 | `src/win/app/` | Application window and its pages |
 | `src/win/install.rs` | Installation and removal |
