@@ -7,6 +7,7 @@ mod home;
 mod search;
 mod settings;
 pub mod ui;
+mod zones;
 
 use super::{agent, install, update, util::*};
 use crate::config::Config;
@@ -61,7 +62,7 @@ pub trait Page {
     }
 }
 fn pages() -> Vec<Box<dyn Page>> {
-    vec![Box::new(home::Home), Box::<search::Search>::default(), Box::<files::Files>::default(), Box::<settings::Settings>::default()]
+    vec![Box::new(home::Home), Box::<search::Search>::default(), Box::<files::Files>::default(), Box::<zones::Zones>::default(), Box::<settings::Settings>::default()]
 }
 
 /// What all pages share.
@@ -419,7 +420,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
     0
 }
 
-const PAGE_IDS: [&str; 4] = ["home", "search", "files", "settings"];
+const PAGE_IDS: [&str; 5] = ["home", "search", "files", "zones", "settings"];
 
 /// Opens the window, or brings the one that is already open to `page`.
 pub fn run(page: &str, user: String) {

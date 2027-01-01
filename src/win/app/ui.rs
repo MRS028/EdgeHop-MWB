@@ -72,6 +72,10 @@ pub mod icons {
     pub const UP: &str = "M12 19.5 L12 5 M6 11 L12 5 L18 11";
     pub const REFRESH: &str = "M19 8.5 C16.5 3 7.5 3 5 9 M5 15.5 C7.5 21 16.5 21 19 15 M19.5 4 L19 8.5 L14.6 8 M4.5 20 L5 15.5 L9.4 16";
     pub const DOWN: &str = "M12 4 L12 15.5 M7 11 L12 16 L17 11 M4.5 20 L19.5 20";
+    pub const LAYOUT: &str = "R3.5 5 17 14 2 M10.5 5 L10.5 19 M10.5 12 L20.5 12";
+    pub const ASIDE: &str = "R4 5 16 14 2 M12 5 L12 19";
+    pub const STACK: &str = "R4 5 16 14 2 M4 12 L20 12";
+    pub const CLOSE: &str = "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
     pub const UPLOAD: &str = "M12 16 L12 4.5 M7 9 L12 4 L17 9 M4.5 20 L19.5 20";
 }
 
