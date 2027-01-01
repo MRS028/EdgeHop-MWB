@@ -190,7 +190,7 @@ fn incoming(v: Option<Vec<String>>) -> Option<Vec<String>> {
 }
 
 fn hotkey(vk: u32) -> bool {
-    if !matches!(vk as u16, VK_HOME | 0x46 | 0x54 | 0x50 | 0x4C | 0x53) {
+    if !matches!(vk as u16, VK_HOME | 0x46 | 0x54 | 0x50 | 0x4C | 0x53 | 0x5A) {
         return false;
     }
     let remote = REMOTE.load(SeqCst);

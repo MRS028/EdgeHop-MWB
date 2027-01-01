@@ -1,5 +1,5 @@
 //! The background program: one encrypted link, hooks, clipboard and tray icon.
-use super::{clip, drag, input, shell, update, usn, util::*};
+use super::{clip, drag, input, shell, update, usn, util::*, zones};
 use crate::config::{self, Config};
 use crate::net::{self, err, Rx, Tx};
 use crate::proto::*;
@@ -111,6 +111,7 @@ fn open_message() -> u32 {
     unsafe { RegisterWindowMessageW(wide("EdgeHopOpenWindow").as_ptr()) }
 }
 fn reload_config() {
+    zones::reload();
     let Ok(n) = Config::load() else { return };
     if n.psk().is_err() {
         return;
@@ -553,6 +554,11 @@ fn action(id: usize) {
             DestroyWindow(UI.load(SeqCst) as _);
         },
         9 => input::toggle(),
+        12 => spawn(|| balloon(match crate::zones::arrangements().first() {
+            Some(a) => zones::report(a),
+            None => "No window arrangement is saved yet. Save one under Window layout.".into(),
+        })),
+        13 => start_self(&["--app", "zones"], false),
         _ => {}
     }
 }
@@ -576,6 +582,9 @@ unsafe fn menu(h: HWND) {
     add(on, 2, "PowerShell on the other PC\tCtrl+Alt+Shift+T");
     add(on, 3, "Command Prompt on the other PC");
     add(on, 4, "Bring waiting files here\tCtrl+Alt+Shift+P");
+    add(MF_SEPARATOR, 0, "");
+    add(MF_STRING, 13, "Window layout...");
+    add(MF_STRING, 12, "Put windows back\tCtrl+Alt+Shift+Z");
     add(MF_SEPARATOR, 0, "");
     add(MF_STRING, 5, "Lock both PCs\tCtrl+Alt+Shift+L");
     add(MF_STRING | if input::PINNED.load(SeqCst) { MF_CHECKED } else { 0 }, 6, "Keep the cursor on this PC");
@@ -646,6 +655,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             0x50 => 4,
             0x4C => 5,
             0x53 => 10,
+            0x5A => 12,
             _ => 0,
         }),
         M_TRAY => match l as u32 {
@@ -694,6 +704,7 @@ pub fn run() -> io::Result<()> {
         show_icon(h);
         drag::init();
         input::start(h as isize, M_HOTKEY);
+        zones::start();
         let _ = std::fs::remove_dir_all(scratch().join("clip"));
         spawn(|| {
             // At startup the network service may need a moment; a single failure must not be final.

@@ -8,3 +8,4 @@ pub mod shell;
 pub mod update;
 pub mod usn;
 pub mod util;
+pub mod zones;
