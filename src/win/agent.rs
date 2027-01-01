@@ -198,6 +198,7 @@ fn link(mut tx: Tx, mut rx: Rx, h: Hello) {
             break; // replaced by a newer connection
         }
         if let Some(t) = input::handle(m) {
+            log(format!("told: {t}"));
             balloon(t);
         }
     }

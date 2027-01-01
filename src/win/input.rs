@@ -48,12 +48,16 @@ static CARRY: Mutex<Option<Vec<String>>> = Mutex::new(None);
 static INCOMING: Mutex<Option<Vec<String>>> = Mutex::new(None);
 static HAS_INCOMING: AtomicBool = AtomicBool::new(false);
 static EAT_UP: AtomicU32 = AtomicU32::new(0);
+/// When the user was last told that the other PC refuses input.
+static TOLD_BLOCKED: Mutex<Option<Instant>> = Mutex::new(None);
 
 struct Driven {
     active: bool,
     pos: Pt,
     last: Instant,
     checked: Instant,
+    /// How often in a row the desktop was found closed to us.
+    refused: u32,
     down_at: Pt,
     examined: bool,
     carry: bool,
@@ -445,16 +449,35 @@ fn release_driven() {
     }
 }
 
-/// False while UAC's secure desktop or the lock screen is showing.
-fn desktop_open() -> bool {
+/// An error code while UAC's secure desktop or the lock screen is showing. Windows also refuses now and then
+/// for a moment when it is merely busy, so one refusal proves nothing.
+fn desktop_refusal() -> Option<u32> {
+    #[cfg(feature = "testhooks")]
+    if crate::config::dir().join("refuse-desktop").exists() {
+        return Some(ERROR_ACCESS_DENIED);
+    }
     unsafe {
         let d = OpenInputDesktop(0, 0, 0x100);
         if d.is_null() {
-            return false;
+            return Some(GetLastError());
         }
         CloseDesktop(d);
-        true
+        None
     }
+}
+/// The other PC sent us back. True if the user should be told: once, until control worked again or some time has passed.
+fn tell_blocked(blocked: bool) -> bool {
+    let mut t = TOLD_BLOCKED.lock().unwrap();
+    if !blocked {
+        *t = None;
+        return false;
+    }
+    log("the other PC refused our input");
+    let tell = t.is_none_or(|t| t.elapsed() > Duration::from_secs(600));
+    if tell {
+        *t = Some(Instant::now());
+    }
+    tell
 }
 
 /// Handles one message from the other PC. Returns text worth showing to the user.
@@ -465,7 +488,7 @@ pub fn handle(m: Ctl) -> Option<&'static str> {
             if take_back(Some(at)) && !carry.is_empty() && HELD.load(SeqCst) {
                 incoming(Some(carry));
             }
-            return blocked.then_some("The other PC is showing a UAC prompt or its lock screen. Please answer it on that PC.");
+            return tell_blocked(blocked).then_some("The other PC is showing a UAC prompt or its lock screen. Please answer it on that PC.");
         }
         Ctl::Release => release_driven(),
         Ctl::LockScreen => {
@@ -481,7 +504,7 @@ pub fn handle(m: Ctl) -> Option<&'static str> {
                 let_go(d);
             }
             let t = Instant::now();
-            *g = Some(Driven { active: true, pos, last: t, checked: t - Duration::from_secs(1), down_at: pos, examined: false, carry: false, buttons: 0, keys: vec![] });
+            *g = Some(Driven { active: true, pos, last: t, checked: t, refused: 0, down_at: pos, examined: false, carry: false, buttons: 0, keys: vec![] });
             move_to(&m, pos);
         }
         Ctl::Move { .. } | Ctl::Button { .. } | Ctl::Wheel { .. } | Ctl::Key { .. }
@@ -495,12 +518,21 @@ fn drive(m: Ctl) {
     let mut g = DRIVEN.lock().unwrap();
     let Some(d) = g.as_mut().filter(|d| d.active) else { return };
     let now = Instant::now();
-    if now - d.checked > Duration::from_millis(400) {
+    // Files on their way need no input here: they can be dropped and copied even behind a UAC prompt.
+    if !d.carry && !matches!(m, Ctl::Carry { .. }) && now - d.checked > Duration::from_millis(300) {
         d.checked = now;
-        if !desktop_open() {
-            let_go(d);
-            send(Ctl::Leave { at: 32768, blocked: true, carry: vec![] });
-            return;
+        match desktop_refusal() {
+            None => d.refused = 0,
+            Some(e) => {
+                d.refused += 1;
+                // Access denied is what the secure desktop answers; anything else needs more proof.
+                if d.refused >= if e == ERROR_ACCESS_DENIED { 3 } else { 8 } {
+                    log(format!("this PC takes no input (code {e}): UAC prompt or lock screen"));
+                    let_go(d);
+                    send(Ctl::Leave { at: 32768, blocked: true, carry: vec![] });
+                    return;
+                }
+            }
         }
     }
     match m {

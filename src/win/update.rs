@@ -27,9 +27,11 @@ pub struct State {
     pub release: Option<Release>,
     /// None until the first check is finished.
     pub online: Option<bool>,
+    /// GitHub was reached but gave no usable answer.
+    pub unsure: bool,
     pub step: Step,
 }
-static STATE: Mutex<State> = Mutex::new(State { release: None, online: None, step: Step::Idle });
+static STATE: Mutex<State> = Mutex::new(State { release: None, online: None, unsure: false, step: Step::Idle });
 
 pub fn state() -> State {
     STATE.lock().unwrap().clone()
@@ -109,7 +111,7 @@ pub fn watch(news: fn()) {
                 let (wait, problem) = match &r {
                     Ok(_) => (30 * 60, String::new()),
                     Err(Failure::Network(e)) => (30, format!("cannot look for updates: {e}")),
-                    Err(Failure::Answer(e)) => (60 * 60, format!("cannot look for updates: {e}")),
+                    Err(Failure::Answer(e)) => (10 * 60, format!("cannot look for updates: {e}")),
                 };
                 due = Instant::now() + Duration::from_secs(wait);
                 if problem != logged {
@@ -120,11 +122,12 @@ pub fn watch(news: fn()) {
                 }
                 change(|s| match r {
                     Ok(r) => {
+                        s.unsure = false;
                         s.online = Some(true);
                         s.release = r;
                     }
                     Err(Failure::Network(_)) => s.online = Some(false),
-                    Err(Failure::Answer(_)) => s.online = Some(true),
+                    Err(Failure::Answer(_)) => (s.online, s.unsure) = (Some(true), true),
                 });
                 news();
             }
