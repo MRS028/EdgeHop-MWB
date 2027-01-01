@@ -223,6 +223,7 @@ fn update_button(ui: &mut Ui, r: Rect) -> bool {
         (_, None) => "looking for updates",
         (_, Some(false)) => "no internet",
         (Some(_), _) => "update ready",
+        _ if s.unsure => "will check again",
         _ => "up to date",
     };
     ui.text(rect(r.x + 4.0, r.y - 24.0, r.w - 8.0, 20.0), &format!("{}, {note}", update::VERSION), 12.0, false, t.muted, Align::Left);
