@@ -245,7 +245,7 @@ impl Page for Zones {
             }
         };
         flip(0.0, "Place windows with Shift + drag", &mut self.setup.on);
-        flip(1.0, "New windows go to their last zone", &mut self.setup.remember);
+        flip(1.0, "Windows return to their zones", &mut self.setup.remember);
         flip(2.0, "Resize neighbours together", &mut self.setup.together);
         ui.text(row(3.0), "Space between windows", 13.0, false, t.text, Align::Left);
         let cur = GAPS.iter().position(|g| *g >= self.setup.gap).unwrap_or(3);
@@ -299,6 +299,7 @@ impl Page for Zones {
                 let (s, tx) = (s.clone(), self.news.0.clone());
                 spawn(move || {
                     let _ = tx.send(place::report(&s));
+                    agent::reload();
                     wake();
                 });
             }
