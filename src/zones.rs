@@ -8,7 +8,9 @@ use std::path::PathBuf;
 
 /// No zone gets narrower or lower than this part of the screen.
 pub const MIN: f32 = 0.08;
-pub const MOST: usize = 16;
+pub const MOST: usize = 48;
+pub const COLUMNS: usize = 8;
+pub const ROWS: usize = 6;
 
 /// A part of the screen, 0.0 to 1.0.
 #[derive(Serialize, Deserialize, Clone, Copy, Debug, PartialEq)]
@@ -123,6 +125,95 @@ impl Node {
             4 => split(true, 0.25, Zone(1), split(true, 2.0 / 3.0, Zone(2), Zone(3))),
             _ => split(false, 0.5, Zone(1), Zone(2)),
         }
+    }
+    /// What lies side by side (or one above the other) at the top level, with its share of the room.
+    fn parts(&self, across: bool) -> Vec<(f32, Node)> {
+        match self {
+            Split { across: c, at, a, b } if *c == across => {
+                let scale = |v: Vec<(f32, Node)>, k: f32| v.into_iter().map(move |(s, n)| (s * k, n));
+                scale(a.parts(across), *at).chain(scale(b.parts(across), 1.0 - *at)).collect()
+            }
+            _ => vec![(1.0, self.clone())],
+        }
+    }
+    fn of_parts(across: bool, v: &[(f32, Node)]) -> Node {
+        let all: f32 = v.iter().map(|p| p.0).sum();
+        match v {
+            [one] => one.1.clone(),
+            [first, rest @ ..] => split(across, first.0 / all, first.1.clone(), Node::of_parts(across, rest)),
+            [] => Zone(1),
+        }
+    }
+    /// Columns side by side, and the most rows in one of them.
+    pub fn size(&self) -> (usize, usize) {
+        let columns = self.parts(true);
+        (columns.len(), columns.iter().map(|c| c.1.parts(false).len()).max().unwrap_or(1))
+    }
+    /// One column or row more, or the last one less. Everything else stays as the user arranged it:
+    /// rows change only in the columns that have the most of them.
+    pub fn resize(&mut self, across: bool, more: bool) -> bool {
+        let (columns, rows) = self.size();
+        let new = (1..).find(|n| self.zone(*n).is_none()).unwrap();
+        let mut next = new..;
+        let used: Vec<u32> = self.zones().iter().map(|z| z.0).collect();
+        let mut fresh = || next.find(|n| !used.contains(n)).unwrap();
+        let mut change = |v: &mut Vec<(f32, Node)>, mut add: Node| {
+            if more {
+                if let Zone(id) = &mut add {
+                    *id = fresh();
+                }
+                v.push((1.0 / v.len() as f32, add));
+            } else {
+                v.pop();
+            }
+        };
+        let mut v = self.parts(true);
+        if across {
+            if if more { columns >= COLUMNS } else { columns < 2 } {
+                return false;
+            }
+            change(&mut v, Zone(0));
+            if more && rows > 1 && v[..columns].iter().all(|c| c.1.parts(false).len() == rows) {
+                // a plain grid stays one
+                let like = v[0].1.parts(false);
+                let mut cells = vec![(like[0].0, v[columns].1.clone())];
+                for p in &like[1..] {
+                    change(&mut cells, Zone(0));
+                    cells.last_mut().unwrap().0 = p.0;
+                }
+                v[columns].1 = Node::of_parts(false, &cells);
+            }
+        } else {
+            if if more { rows >= ROWS } else { rows < 2 } {
+                return false;
+            }
+            for c in &mut v {
+                let mut r = c.1.parts(false);
+                if r.len() == rows {
+                    change(&mut r, Zone(0));
+                    c.1 = Node::of_parts(false, &r);
+                }
+            }
+        }
+        let fits = |n: &Node| n.zones().len() <= MOST && n.zones().iter().all(|(_, p)| p.r - p.l > MIN - 0.001 && p.b - p.t > MIN - 0.001);
+        let mut n = Node::of_parts(true, &v);
+        if !fits(&n) {
+            // too narrow somewhere: share the room evenly
+            v.iter_mut().for_each(|c| {
+                c.0 = 1.0;
+                if !across {
+                    let mut r = c.1.parts(false);
+                    r.iter_mut().for_each(|r| r.0 = 1.0);
+                    c.1 = Node::of_parts(false, &r);
+                }
+            });
+            n = Node::of_parts(true, &v);
+        }
+        if !fits(&n) {
+            return false;
+        }
+        *self = n;
+        true
     }
     pub fn zones(&self) -> Vec<(u32, Part)> {
         fn go(n: &Node, p: Part, out: &mut Vec<(u32, Part)>) {
@@ -250,11 +341,62 @@ impl Node {
         }
         go(self, ALL, id)
     }
+    /// Builds the cuts that lead to these zones; none if they do not fill the screen with straight cuts.
+    fn from_zones(z: &[(u32, Part)], p: Part) -> Option<Node> {
+        const NEAR: f32 = 0.002;
+        if let [(id, only)] = z {
+            let fits = [only.l - p.l, only.t - p.t, only.r - p.r, only.b - p.b].iter().all(|d| d.abs() < NEAR);
+            return fits.then_some(Zone(*id));
+        }
+        for across in [true, false] {
+            let (lo, hi) = p.span(across);
+            let mut cuts: Vec<f32> = z.iter().map(|(_, z)| z.span(across).1).filter(|c| *c < hi - NEAR).collect();
+            cuts.sort_by(f32::total_cmp);
+            let free = |c: &f32| z.iter().all(|(_, z)| z.span(across).1 < c + NEAR || z.span(across).0 > c - NEAR);
+            if let Some(c) = cuts.into_iter().find(free) {
+                let at = (c - lo) / (hi - lo);
+                let (x, y) = p.cut(across, at);
+                let (a, b): (Vec<_>, Vec<_>) = z.iter().copied().partition(|(_, z)| z.span(across).1 < c + NEAR);
+                return Some(split(across, at, Node::from_zones(&a, x)?, Node::from_zones(&b, y)?));
+            }
+        }
+        None
+    }
+    /// The zones that a pull from one zone to another covers; always a full rectangle.
+    pub fn covered(&self, from: u32, to: u32) -> Vec<u32> {
+        let all = self.zones();
+        let (Some(mut r), Some(b)) = (self.zone(from), self.zone(to)) else { return vec![] };
+        let grow = |r: Part, b: Part| Part { l: r.l.min(b.l), t: r.t.min(b.t), r: r.r.max(b.r), b: r.b.max(b.b) };
+        r = grow(r, b);
+        loop {
+            let inside: Vec<_> = all.iter().filter(|(_, z)| z.l < r.r - 0.002 && z.r > r.l + 0.002 && z.t < r.b - 0.002 && z.b > r.t + 0.002).collect();
+            let new = inside.iter().fold(r, |r, z| grow(r, z.1));
+            if new == r {
+                return inside.iter().map(|z| z.0).collect();
+            }
+            r = new;
+        }
+    }
+    /// Makes one zone of all zones from one to the other. It keeps the number of the first.
+    pub fn join(&mut self, from: u32, to: u32) -> bool {
+        let ids = self.covered(from, to);
+        if ids.len() < 2 {
+            return false;
+        }
+        let all = self.zones();
+        let (gone, mut rest): (Vec<_>, Vec<_>) = all.into_iter().partition(|z| ids.contains(&z.0));
+        let one = gone.iter().fold(gone[0].1, |r, (_, b)| Part { l: r.l.min(b.l), t: r.t.min(b.t), r: r.r.max(b.r), b: r.b.max(b.b) });
+        rest.push((from, one));
+        match Node::from_zones(&rest, ALL) {
+            Some(n) => { *self = n; true }
+            None => false,
+        }
+    }
     /// A file may hold anything; only usable layouts are accepted.
     fn sane(&self, depth: u32) -> bool {
         match self {
             Zone(_) => true,
-            Split { at, a, b, .. } => depth < 16 && (0.01..=0.99).contains(at) && a.sane(depth + 1) && b.sane(depth + 1),
+            Split { at, a, b, .. } => depth < 64 && (0.01..=0.99).contains(at) && a.sane(depth + 1) && b.sane(depth + 1),
         }
     }
 }
@@ -383,6 +525,57 @@ mod tests {
     fn presets_are_whole() {
         (0..PRESETS).for_each(|i| whole(&Node::preset(i)));
     }
+    /// Built the way the window does it, one click at a time.
+    fn grid(columns: usize, rows: usize) -> Node {
+        let mut n = Zone(1);
+        (1..columns).for_each(|_| assert!(n.resize(true, true)));
+        (1..rows).for_each(|_| assert!(n.resize(false, true)));
+        n
+    }
+    #[test]
+    fn grids() {
+        for c in 1..=COLUMNS {
+            for r in 1..=ROWS {
+                let mut n = grid(c, r);
+                whole(&n);
+                assert_eq!((n.zones().len(), n.size()), (c * r, (c, r)));
+                assert!(n.sane(0));
+                for (_, p) in n.zones() {
+                    assert!(close(p.r - p.l, 1.0 / c as f32) && close(p.b - p.t, 1.0 / r as f32));
+                }
+                // rows first gives the same picture
+                let mut m = Zone(1);
+                (1..r).for_each(|_| assert!(m.resize(false, true)));
+                (1..c).for_each(|_| assert!(m.resize(true, true)));
+                whole(&m);
+                assert!(n.zones().iter().zip(m.zones()).all(|(a, b)| close(a.1.l, b.1.l) && close(a.1.b, b.1.b)));
+                for d in n.dividers() {
+                    n.move_divider(&d.path, d.pos + 0.03);
+                }
+                whole(&n);
+                assert_eq!(n.size(), (c, r));
+            }
+        }
+        assert!(!grid(COLUMNS, 1).resize(true, true) && !grid(1, ROWS).resize(false, true));
+        assert!(!Zone(1).resize(true, false) && !Zone(1).resize(false, false));
+    }
+    #[test]
+    fn more_columns_keep_what_was_arranged() {
+        let mut n = Node::preset(2); // a wide one, and two above each other
+        let d = n.dividers();
+        n.move_divider(&d[1].path, 0.7);
+        let before = n.clone();
+        assert!(n.resize(true, true));
+        whole(&n);
+        assert_eq!(n.size(), (3, 2));
+        let z = n.zones();
+        assert!(close(z[0].1.r, 0.62 * 2.0 / 3.0) && close(z[1].1.b, 0.7) && z[3].1.t == 0.0 && z[3].1.b == 1.0, "{z:?}");
+        assert!(n.resize(true, false));
+        assert!(n.zones().iter().zip(before.zones()).all(|(a, b)| a.0 == b.0 && close(a.1.r, b.1.r) && close(a.1.b, b.1.b)));
+        assert!(n.resize(false, true)); // the tall one stays in one piece
+        whole(&n);
+        assert_eq!((n.size(), n.zones().len(), n.zone(1).unwrap().b), ((2, 3), 4, 1.0));
+    }
     #[test]
     fn moving_a_line_leaves_the_others() {
         let mut n = Node::preset(1);
@@ -422,11 +615,40 @@ mod tests {
             match x >> 29 {
                 0 | 1 => drop(n.split(z[pick % z.len()].0, x & 0x80 == 0)),
                 2 => drop(n.remove(z[pick % z.len()].0)),
+                4 if x & 0x40 == 0 => drop(n.resize(x & 0x100 == 0, x & 0x200 == 0)),
+                3 if z.len() > 6 => drop(n.join(z[pick % z.len()].0, z[(pick / 64) % z.len()].0)),
                 _ if !d.is_empty() => n.move_divider(&d[pick % d.len()].path, v),
                 _ => {}
             }
             whole(&n);
         }
+    }
+    #[test]
+    fn joining() {
+        // the zone in this column and row
+        let at = |n: &Node, c: usize, r: usize| n.hit((c as f32 - 0.5) / 3.0, (r as f32 - 0.5) / 3.0).unwrap();
+        let mut n = grid(3, 3);
+        let (a, b) = (at(&n, 1, 1), at(&n, 2, 2));
+        assert!(n.join(a, b)); // the four cells at the top left
+        whole(&n);
+        assert_eq!(n.zones().len(), 6);
+        let p = n.zone(a).unwrap();
+        assert!(close(p.r, 2.0 / 3.0) && close(p.b, 2.0 / 3.0));
+        assert_eq!(n.covered(a, at(&n, 3, 1)).len(), 3); // what sticks out is taken along
+        let mut n = grid(8, 6);
+        let last = n.hit(0.99, 0.99).unwrap();
+        assert!(n.join(1, last) && n == Zone(1));
+        assert!(!n.join(1, 1));
+        // around a middle cell there is no straight cut: the last one is refused, nothing changes
+        let mut n = grid(3, 3);
+        for (from, to) in [((1, 1), (2, 1)), ((3, 1), (3, 2)), ((2, 3), (3, 3))] {
+            let (a, b) = (at(&n, from.0, from.1), at(&n, to.0, to.1));
+            assert!(n.join(a, b));
+        }
+        let before = n.clone();
+        let (a, b) = (at(&n, 1, 2), at(&n, 1, 3));
+        assert!(!n.join(a, b));
+        assert_eq!(n, before);
     }
     #[test]
     fn edges_know_their_line() {
