@@ -90,7 +90,7 @@ edgehop-cli put C:\Temp\b.zip D:\Inbox
 ## Known limitations
 
 - EdgeHop connects two PCs at a time.
-- UAC prompts, the lock screen and `Ctrl+Alt+Del` cannot be controlled remotely. The cursor returns to your PC when one appears.
+- UAC prompts, the lock screen and `Ctrl+Alt+Del` cannot be controlled remotely. The cursor returns to your PC when one appears; files you are dragging still arrive.
 - EdgeHop starts after you sign in, so it is not available on the sign-in screen.
 
 ## Building from source
