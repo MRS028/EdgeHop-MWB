@@ -8,7 +8,7 @@ mod search;
 mod settings;
 pub mod ui;
 
-use super::{agent, install, util::*};
+use super::{agent, install, update, util::*};
 use crate::config::Config;
 use std::cell::RefCell;
 use std::ptr::{null, null_mut};
@@ -26,12 +26,23 @@ use windows_sys::Win32::UI::WindowsAndMessaging::*;
 const CLASS: &str = "EdgeHopApp";
 const M_WAKE: u32 = WM_APP + 1;
 const M_GOTO: u32 = WM_APP + 2;
+const M_UPDATED: u32 = WM_APP + 3;
 const WM_MOUSELEAVE: u32 = 0x02A3;
 static WIN: AtomicIsize = AtomicIsize::new(0);
 
 /// Redraws the window; for worker threads that have news.
 pub fn wake() {
     unsafe { PostMessageW(WIN.load(SeqCst) as _, M_WAKE, 0, 0) };
+}
+
+/// Waits until no EdgeHop window is open any more.
+pub fn wait_closed() {
+    for _ in 0..50 {
+        if unsafe { FindWindowW(wide(CLASS).as_ptr(), null()).is_null() } {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(200));
+    }
 }
 
 pub trait Page {
@@ -144,6 +155,13 @@ impl App {
                 to = Some(i);
             }
         }
+        if update_button(ui, rect(10.0, ui.h - 90.0, SIDE - 20.0, 34.0)) {
+            if self.pages.iter().any(|p| p.busy()) {
+                self.sh.say("Something is still running. Update when it is finished.");
+            } else {
+                update::start(self.sh.user.clone(), wake, |r| post(WIN.load(SeqCst), M_UPDATED, r));
+            }
+        }
         let y = ui.h - 44.0;
         ui.dot((24.0, y + 15.0), 4.5, if self.sh.linked { t.accent } else { t.muted });
         let state = if self.sh.linked { self.sh.peer.clone() } else if self.sh.agent { "Not connected".into() } else { "Not running".into() };
@@ -186,6 +204,33 @@ impl App {
             self.ui.redraw();
         }
     }
+}
+
+/// Comes alive as soon as GitHub has a newer release; true when it was clicked.
+fn update_button(ui: &mut Ui, r: Rect) -> bool {
+    use update::Step;
+    let t = ui.t;
+    let s = update::state();
+    let online = s.online == Some(true);
+    let ready = online && s.release.is_some() && s.step == Step::Idle;
+    let label = match (s.step, &s.release, s.online) {
+        (Step::Loading(p), ..) => format!("Downloading {p}%"),
+        (Step::Installing, ..) => "Installing...".into(),
+        (_, Some(n), _) => format!("Update to {}", n.version),
+        _ => "Update".into(),
+    };
+    let note = match (&s.release, s.online) {
+        (_, None) => "looking for updates",
+        (_, Some(false)) => "no internet",
+        (Some(_), _) => "update ready",
+        _ => "up to date",
+    };
+    ui.text(rect(r.x + 4.0, r.y - 24.0, r.w - 8.0, 20.0), &format!("{}, {note}", update::VERSION), 12.0, false, t.muted, Align::Left);
+    let hit = ui.icon_button(r, Some(icons::DOWN), &label, ready, ready);
+    if let Step::Loading(p) = s.step {
+        ui.fill(rect(r.x, r.y + r.h - 3.0, r.w * p as f32 / 100.0, 3.0), 1.5, t.accent);
+    }
+    hit
 }
 
 /// The mark: two screens and the hop between them.
@@ -356,7 +401,20 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
                 InvalidateRect(h, null(), 0);
             }
         }
+        // The downloaded version waits for this window to close, then takes over and opens its own.
+        M_UPDATED => match unbox::<Result<(), String>>(l) {
+            Ok(()) => {
+                DestroyWindow(h);
+            }
+            Err(e) => {
+                with(|a| a.sh.say(format!("The update did not work: {e}")));
+                InvalidateRect(h, null(), 0);
+            }
+        },
         WM_CLOSE => {
+            if update::state().step == update::Step::Installing {
+                return 0; // it closes by itself in a moment
+            }
             let busy = with(|a| a.pages.iter().any(|p| p.busy())).unwrap_or(false);
             if busy && message(h, "Something is still running. Stop it and close?", MB_YESNO | MB_ICONQUESTION) != IDYES {
                 return 0;
@@ -431,6 +489,10 @@ pub fn run(page: &str, user: String) {
         SetTimer(h, 1, 700, None);
         ShowWindow(h, SW_SHOW);
         SetForegroundWindow(h);
+        spawn(|| {
+            update::clean();
+            update::watch(wake);
+        });
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
             // Keys that steer the page also work while a text box has the focus.

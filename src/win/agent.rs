@@ -1,5 +1,5 @@
 //! The background program: one encrypted link, hooks, clipboard and tray icon.
-use super::{clip, drag, input, shell, usn, util::*};
+use super::{clip, drag, input, shell, update, usn, util::*};
 use crate::config::{self, Config};
 use crate::net::{self, err, Rx, Tx};
 use crate::proto::*;
@@ -54,7 +54,21 @@ fn cfg() -> Config {
 fn linked() -> bool {
     LINK.load(SeqCst) != 0
 }
+/// The note on screen is about an update: a click on it opens the window.
+static UPDATE_NOTE: AtomicBool = AtomicBool::new(false);
+/// Tells about a new release once per version.
+fn update_news() {
+    let Some(r) = update::state().release else { return };
+    let f = config::dir().join("update-told");
+    if std::fs::read_to_string(&f).is_ok_and(|v| v == r.version) {
+        return;
+    }
+    let _ = std::fs::write(f, &r.version);
+    balloon(format!("EdgeHop {} is available. Click here to update.", r.version));
+    UPDATE_NOTE.store(true, SeqCst);
+}
 fn balloon(s: impl Into<String>) {
+    UPDATE_NOTE.store(false, SeqCst);
     post::<String>(UI.load(SeqCst), M_BALLOON, s.into());
 }
 
@@ -551,6 +565,9 @@ unsafe fn menu(h: HWND) {
     add(MF_STRING | MF_GRAYED, 0, &status());
     add(MF_SEPARATOR, 0, "");
     add(MF_STRING, 11, "Open EdgeHop");
+    if let Some(r) = update::state().release {
+        add(MF_STRING, 11, &format!("Update to {}...", r.version));
+    }
     add(MF_STRING, 10, "Search files\tCtrl+Alt+Shift+S");
     add(MF_SEPARATOR, 0, "");
     add(on, 9, "Switch mouse and keyboard\tCtrl+Alt+Home");
@@ -633,6 +650,7 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
         M_TRAY => match l as u32 {
             WM_RBUTTONUP => menu(h),
             WM_LBUTTONUP => action(11),
+            NIN_BALLOONUSERCLICK if UPDATE_NOTE.swap(false, SeqCst) => action(11),
             _ => {}
         },
         WM_CLOSE => {
@@ -688,6 +706,7 @@ pub fn run() -> io::Result<()> {
                 std::thread::sleep(Duration::from_secs(5));
             }
         });
+        update::watch(update_news);
         log("started");
         let mut m: MSG = std::mem::zeroed();
         while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {

@@ -2,7 +2,7 @@
 
 #[cfg(windows)]
 fn main() {
-    use edgehop::win::{agent, app, install, util};
+    use edgehop::win::{agent, app, install, update, util};
     let a: Vec<String> = std::env::args().skip(1).collect();
     match a.first().map(String::as_str) {
         Some("--agent") => {
@@ -15,6 +15,8 @@ fn main() {
         Some("--uninstall") => {
             install::relaunch("--uninstall");
         }
+        // Started by the version before this one, which has administrator rights.
+        Some("--update") if install::elevated() => update::replace(&a.get(1).cloned().unwrap_or_else(install::who)),
         // The signed-in user is passed along, because elevation may switch to another account.
         Some("--app") => {
             let page = a.get(1).map_or("home", |s| s);

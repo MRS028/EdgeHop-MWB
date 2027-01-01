@@ -14,6 +14,7 @@ EdgeHop is a lightweight Windows application, written in Rust, that lets you con
 - **Instant file search:** find files by any part of their name, on this PC or the connected one.
 - **Remote files:** browse, upload, download, rename, delete and edit files on the other PC.
 - **Remote terminal:** open PowerShell or Command Prompt on the other PC with administrator rights.
+- **Built-in updates:** the Update button comes alive as soon as a new release is on GitHub. One click installs it.
 - **Automatic discovery and startup:** paired PCs find each other, and EdgeHop starts when you sign in.
 - **One window for everything:** a home page with all features, in dark and light mode.
 
@@ -35,7 +36,7 @@ The PCs connect within a few seconds. The status is shown on the home page and i
 
 **If the PCs do not find each other,** enter the other PC's IP address in Settings (run `ipconfig` to find it), and make sure that "AP isolation" is turned off in your router.
 
-**To update,** run the new `edgehop.exe` on both PCs, select **Set it up**, then **Save and start**. Your pairing code is kept.
+**To update,** select **Update to ...** at the bottom left of the window on each PC. The button is active whenever a newer release is available; downloads are checked against the checksum published by GitHub, and the previous version is restored if the new one does not start. Your pairing code is kept. Versions before 1.2.0 have no such button: run the new `edgehop.exe` once, select **Set it up**, then **Save and start**.
 
 **To uninstall,** go to Windows Settings > Apps > EdgeHop.
 
@@ -83,6 +84,7 @@ edgehop-cli put C:\Temp\b.zip D:\Inbox
 - **Treat the pairing code like an administrator password.** Anyone on your network who has it can control both PCs.
 - Settings are stored in `C:\ProgramData\EdgeHop`, readable by administrators only.
 - Clipboard sharing, file access and the terminal can each be turned off in Settings.
+- EdgeHop asks GitHub for the latest release every 30 minutes while it is online. Nothing else is sent to the internet.
 - Clipboard content that password managers mark as confidential is not shared.
 
 ## Known limitations
@@ -115,6 +117,7 @@ cargo test
 | `src/win/clip.rs`, `src/win/shell.rs` | Clipboard and terminal |
 | `src/win/app/` | Application window and its pages |
 | `src/win/install.rs` | Installation and removal |
+| `src/release.rs`, `src/win/update.rs` | Updates from GitHub releases |
 
 ### Adding a feature
 

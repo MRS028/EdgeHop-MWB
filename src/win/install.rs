@@ -24,7 +24,7 @@ pub fn relaunch(args: &str) -> bool {
     r as isize > 32
 }
 
-fn program_dir() -> PathBuf {
+pub fn program_dir() -> PathBuf {
     PathBuf::from(std::env::var_os("ProgramFiles").unwrap_or_else(|| "C:\\Program Files".into())).join("EdgeHop")
 }
 

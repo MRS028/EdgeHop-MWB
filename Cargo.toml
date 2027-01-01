@@ -1,6 +1,6 @@
 [package]
 name = "edgehop"
-version = "1.1.0"
+version = "1.2.0"
 edition = "2021"
 description = "Share one mouse, keyboard, clipboard, files and terminal between two Windows PCs on the same LAN"
 
@@ -19,6 +19,7 @@ path = "src/bin/edgehop-cli.rs"
 [dependencies]
 snow = "0.10"
 blake2 = "0.10"
+sha2 = "0.11"
 serde = { version = "1", features = ["derive"] }
 serde_bytes = "0.11"
 serde_json = "1"
@@ -28,7 +29,7 @@ socket2 = { version = "0.6", features = ["all"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = [
-  "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Security", "Win32_Storage_FileSystem",
+  "Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_Networking_WinHttp", "Win32_Security", "Win32_Storage_FileSystem",
   "Win32_System_Console", "Win32_System_DataExchange", "Win32_System_LibraryLoader", "Win32_System_Memory",
   "Win32_System_Ole", "Win32_System_Pipes", "Win32_System_Shutdown", "Win32_System_StationsAndDesktops",
   "Win32_System_Threading", "Win32_System_Time", "Win32_System_IO", "Win32_System_Com", "Win32_System_SystemServices",

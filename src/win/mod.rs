@@ -5,5 +5,6 @@ pub mod drag;
 pub mod input;
 pub mod install;
 pub mod shell;
+pub mod update;
 pub mod usn;
 pub mod util;
