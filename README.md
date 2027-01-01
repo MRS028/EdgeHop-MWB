@@ -64,7 +64,7 @@ Open **Window layout** in the sidebar. Each screen has its own layout, and every
 - **Shape it freely:** drag the lines to change sizes, drag from one zone to another to join them, and point at a zone to split or remove it. Every column can have its own rows.
 - **Place a window:** start dragging it, hold `Shift`, and let it go over a zone.
 - **Resize:** drag the edge of a window in a zone, and its neighbours resize with it.
-- **Programs remember their zone:** the next time you open one, its window goes back there. Drag it out without `Shift` to end this.
+- **Programs remember their zones:** the next time you open one, its windows go back there, each to its own zone. Windows are told apart by their titles, otherwise by the order in which they open. Drag a window out without `Shift` to end this.
 - **Saved arrangements** record where all open windows are. **Restore** puts them back; programs that are not open are listed, not started.
 
 Layouts work on the PC where you set them up, while EdgeHop is running.
