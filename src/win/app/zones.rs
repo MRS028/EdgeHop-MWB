@@ -1,6 +1,6 @@
 use super::{ui::*, *};
 use crate::win::zones as place;
-use crate::zones::{self, Arrangement, Node, Part, Setup, PRESETS};
+use crate::zones::{self, Arrangement, Node, Part, Setup, COLUMNS, PRESETS, ROWS};
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::SystemTime;
 
@@ -17,12 +17,14 @@ pub struct Zones {
     screen: usize,
     /// The line being dragged.
     drag: Option<Vec<bool>>,
+    /// The zone a pull across zones began in.
+    join: Option<u32>,
     scroll: f32,
     news: (Sender<String>, Receiver<String>),
 }
 impl Default for Zones {
     fn default() -> Self {
-        Zones { setup: Setup::default(), stamp: None, saved: vec![], screens: vec![], screen: 0, drag: None, scroll: 0.0, news: channel() }
+        Zones { setup: Setup::default(), stamp: None, saved: vec![], screens: vec![], screen: 0, drag: None, join: None, scroll: 0.0, news: channel() }
     }
 }
 
@@ -57,10 +59,11 @@ impl Zones {
         let lines = n.dividers();
         let over = lines.iter().find(|d| {
             let (along, off) = if d.across { (y, (x - d.pos) * a.w) } else { (x, (y - d.pos) * a.h) };
-            off.abs() < 6.0 && along >= d.from && along <= d.to
+            off.abs() < 7.0 && along >= d.from && along <= d.to
         });
         if ui.ev.down {
             self.drag = over.map(|d| d.path.clone());
+            self.join = if self.drag.is_none() && ui.over(a) { n.hit(x, y) } else { None };
         }
         let mut changed = false;
         if let Some(path) = self.drag.clone() {
@@ -72,18 +75,35 @@ impl Zones {
                 changed = true;
             }
         }
-        let busy = self.drag.is_some() || over.is_some();
-        ui.hand |= busy;
+        // pulled from one zone to others: they become one
+        let mut joined = vec![];
+        if let (Some(from), Some(to)) = (self.join, n.hit(x, y)) {
+            if from != to && n.clone().join(from, to) {
+                joined = n.covered(from, to);
+            }
+            if ui.ev.up || !ui.holding {
+                self.join = None;
+                if !joined.is_empty() && ui.over(a) {
+                    changed |= n.join(from, to);
+                }
+                joined.clear();
+            }
+        }
+        let busy = self.drag.is_some() || over.is_some() || !joined.is_empty();
+        let held = self.drag.as_ref().and_then(|p| lines.iter().find(|d| d.path == *p));
+        ui.pull = if joined.is_empty() { held.or(over).map(|d| d.across) } else { None };
+        let active = held.or(over).map(|d| d.path.clone());
         let list = n.zones();
         for (i, (id, p)) in list.iter().enumerate() {
             let r = within(a, *p, 6.0);
-            let hot = !busy && ui.over(r);
+            let taken = joined.contains(id);
+            let hot = taken || !busy && ui.over(r);
             ui.fill(r, 7.0, if hot { t.select } else { t.card });
             ui.frame(r, 7.0, if hot { t.accent } else { t.line }, 1.2);
             // split side by side, split one above the other, remove
-            let b = 28.0;
-            let room = if r.w >= 3.0 * b + 14.0 { Some(true) } else if r.h >= 3.0 * b + 14.0 && r.w >= b { Some(false) } else { None };
-            let (Some(flat), true) = (room, hot) else {
+            let b = if r.w.max(r.h) >= 98.0 && r.w.min(r.h) >= 28.0 { 28.0 } else { 20.0 };
+            let room = if r.w >= 3.0 * b + 10.0 && r.h >= b { Some(true) } else if r.h >= 3.0 * b + 10.0 && r.w >= b { Some(false) } else { None };
+            let (Some(flat), true) = (room, hot && !taken) else {
                 ui.text(r, &(i + 1).to_string(), 17.0, true, if hot { t.text } else { t.muted }, Align::Center);
                 continue;
             };
@@ -101,6 +121,15 @@ impl Zones {
             if ui.icon_button(at(2.0), Some(icons::CLOSE), "", false, list.len() > 1) {
                 changed |= n.remove(*id);
             }
+        }
+        // a grip on every line
+        for d in n.dividers() {
+            let (mid, on) = ((d.from + d.to) / 2.0, active.as_ref() == Some(&d.path));
+            let long = ((d.to - d.from) * if d.across { a.h } else { a.w } * if on { 0.96 } else { 0.3 }).min(if on { 9999.0 } else { 34.0 });
+            let wide = if on { 4.0 } else { 3.0 };
+            let (cx, cy) = if d.across { (a.x + d.pos * a.w, a.y + mid * a.h) } else { (a.x + mid * a.w, a.y + d.pos * a.h) };
+            let r = if d.across { rect(cx - wide / 2.0, cy - long / 2.0, wide, long) } else { rect(cx - long / 2.0, cy - wide / 2.0, long, wide) };
+            ui.fill(r, wide / 2.0, if on { t.accent } else { t.muted });
         }
         if changed {
             ui.redraw();
@@ -124,7 +153,7 @@ impl Page for Zones {
         self.stamp = stamp();
         self.saved = zones::arrangements();
         self.screens = place::screens();
-        self.drag = None;
+        (self.drag, self.join) = (None, None);
     }
     fn draw(&mut self, ui: &mut Ui, sh: &mut Shared, a: Rect) {
         let t = ui.t;
@@ -136,7 +165,7 @@ impl Page for Zones {
             self.stamp = stamp();
         }
         let many = self.screens.len() > 1;
-        let height = 480.0 + if many { 46.0 } else { 0.0 } + self.saved.len() as f32 * 42.0;
+        let height = 550.0 + if many { 46.0 } else { 0.0 } + self.saved.len() as f32 * 42.0;
         if ui.over(a) {
             self.scroll -= ui.ev.wheel * 60.0;
         }
@@ -174,7 +203,27 @@ impl Page for Zones {
                 changed = true;
             }
         }
-        y += 60.0;
+        y += 54.0;
+
+        // --- any number of columns and rows ---
+        let (columns, rows) = n.size();
+        let mut x = a.x;
+        for (name, across, count, most) in [("Columns", true, columns, COLUMNS), ("Rows", false, rows, ROWS)] {
+            let w = ui.width(name, 13.5, false) + 12.0;
+            ui.text(rect(x, y, w, 32.0), name, 13.5, false, t.text, Align::Left);
+            x += w;
+            if ui.icon_button(rect(x, y, 32.0, 32.0), Some(icons::MINUS), "", false, count > 1) {
+                changed |= n.resize(across, false);
+            }
+            ui.text(rect(x + 32.0, y, 36.0, 32.0), &count.to_string(), 15.0, true, t.text, Align::Center);
+            if ui.icon_button(rect(x + 68.0, y, 32.0, 32.0), Some(icons::PLUS), "", false, count < most) && !n.resize(across, true) {
+                sh.say("There is no room for another one. Make or join some space first.");
+            } else if (n.size().0, n.size().1) != (columns, rows) {
+                changed = true;
+            }
+            x += 128.0;
+        }
+        y += 48.0;
 
         // --- editor, and the switches beside it ---
         let (sw, sh_) = ((screen.work.r - screen.work.l).max(1) as f32, (screen.work.b - screen.work.t).max(1) as f32);
@@ -207,7 +256,8 @@ impl Page for Zones {
         if changed && self.drag.is_none() {
             self.store(sh);
         }
-        y += 262.0;
+        ui.text(rect(a.x, y + canvas.h + 16.0, a.w, 20.0), "Drag a line to resize. Drag from one zone to another to join them. Point at a zone to split or remove it.", 12.5, false, t.muted, Align::Left);
+        y += canvas.h.max(190.0) + 52.0;
 
         // --- arrangements ---
         ui.text(rect(a.x, y, a.w, 24.0), "Saved arrangements", 15.0, true, t.text, Align::Left);

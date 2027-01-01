@@ -75,6 +75,8 @@ pub mod icons {
     pub const LAYOUT: &str = "R3.5 5 17 14 2 M10.5 5 L10.5 19 M10.5 12 L20.5 12";
     pub const ASIDE: &str = "R4 5 16 14 2 M12 5 L12 19";
     pub const STACK: &str = "R4 5 16 14 2 M4 12 L20 12";
+    pub const PLUS: &str = "M12 5.5 L12 18.5 M5.5 12 L18.5 12";
+    pub const MINUS: &str = "M5.5 12 L18.5 12";
     pub const CLOSE: &str = "M6.5 6.5 L17.5 17.5 M17.5 6.5 L6.5 17.5";
     pub const UPLOAD: &str = "M12 16 L12 4.5 M7 9 L12 4 L17 9 M4.5 20 L19.5 20";
 }
@@ -115,6 +117,8 @@ pub struct Ui {
     pub holding: bool,
     pub ev: Event,
     pub hand: bool,
+    /// Over something that is pulled sideways (true) or up and down (false).
+    pub pull: Option<bool>,
     /// Work that opens dialogs or menus; runs after the frame, when nothing is borrowed.
     pub after: Vec<Box<dyn FnOnce(HWND)>>,
     factory: ID2D1Factory,
@@ -184,7 +188,7 @@ impl Ui {
                 lineJoin: D2D1_LINE_JOIN_ROUND, miterLimit: 1.0, ..Default::default() }, None)?;
             let mut ui = Ui {
                 hwnd, t: DARK, scale, w: 0.0, h: 0.0, mouse: (-1.0, -1.0), press: (-1.0, -1.0), holding: false, ev: Event::default(),
-                hand: false, after: vec![], factory, dw, rt: None, round,
+                hand: false, pull: None, after: vec![], factory, dw, rt: None, round,
                 formats: HashMap::new(), shapes: HashMap::new(), edits: HashMap::new(), fonts: HashMap::new(), frame: 0,
             };
             ui.follow_theme();
@@ -233,6 +237,7 @@ impl Ui {
         }
         self.frame += 1;
         self.hand = false;
+        self.pull = None;
         Ok(())
     }
     pub fn end(&mut self) {

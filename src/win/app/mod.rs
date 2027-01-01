@@ -366,8 +366,13 @@ unsafe extern "system" fn proc_(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             if w as HWND != h {
                 return DefWindowProcW(h, m, w, l);
             }
-            let hand = with(|a| a.ui.hand).unwrap_or(false);
-            SetCursor(LoadCursorW(null_mut(), if hand { IDC_HAND } else { IDC_ARROW }));
+            let shape = with(|a| match a.ui.pull {
+                Some(true) => IDC_SIZEWE,
+                Some(false) => IDC_SIZENS,
+                None if a.ui.hand => IDC_HAND,
+                None => IDC_ARROW,
+            });
+            SetCursor(LoadCursorW(null_mut(), shape.unwrap_or(IDC_ARROW)));
             return 1;
         }
         WM_DROPFILES => {
