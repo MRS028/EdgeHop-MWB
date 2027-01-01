@@ -3,7 +3,7 @@
 //! One thread waits for Windows to say that a window starts or stops moving; between those moments it sleeps.
 use super::util::*;
 use crate::edge::{Pt, Rect};
-use crate::zones::{self, inside, Arrangement, Edge, Homes, Part, Saved, Setup};
+use crate::zones::{self, inside, Arrangement, Edge, Homes, Part, Place, Saved, Setup, PLACES};
 use std::collections::{HashMap, HashSet};
 use std::ptr::{null, null_mut};
 use std::sync::atomic::{AtomicU32, Ordering::SeqCst};
@@ -175,6 +175,26 @@ fn place(h: HWND, to: Rect) {
     }
 }
 
+/// The desktop is not there yet, or has been for less than three minutes.
+fn just_signed_in() -> bool {
+    unsafe {
+        let mut pid = 0;
+        GetWindowThreadProcessId(GetShellWindow(), &mut pid);
+        let p = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if p.is_null() {
+            return GetShellWindow().is_null();
+        }
+        let mut t: [FILETIME; 4] = std::mem::zeroed();
+        let [start, exit, kernel, user] = &mut t;
+        let ok = GetProcessTimes(p, start, exit, kernel, user);
+        CloseHandle(p);
+        // 100 ns steps since 1601
+        let start = ((t[0].dwHighDateTime as u64) << 32 | t[0].dwLowDateTime as u64) / 10_000_000;
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs()) + 11_644_473_600;
+        ok != 0 && now.saturating_sub(start) < 180
+    }
+}
+
 // ---- the picture of the zones while dragging ----
 
 struct Picture {
@@ -243,15 +263,36 @@ struct Moving {
 struct Work {
     setup: Setup,
     homes: Homes,
-    /// Windows that were already there when we looked last.
+    /// Windows that were in front already.
     seen: HashSet<isize>,
+    /// Ordinary windows that are not new any more.
+    known: HashSet<isize>,
+    /// Windows that were just put in place by their titles, which may still change.
+    fresh: Vec<HWND>,
+    /// Titles changed since the places were saved.
+    stale: bool,
+    saved: Instant,
     /// Windows in a zone.
     placed: HashMap<isize, (String, u32)>,
     moving: Option<Moving>,
     shown: Vec<(Screen, HWND)>,
     target: Option<(String, u32)>,
-    /// Windows to look at again in a moment; `true`: new ones.
-    later: Vec<(Instant, HWND, bool)>,
+    later: Vec<(Instant, Later)>,
+}
+#[derive(Clone, Copy, PartialEq)]
+enum Later {
+    /// Is this window still where we put it?
+    Check(HWND),
+    /// Have new windows appeared?
+    Arrive,
+    /// Do the titles now say something else than when the windows opened?
+    Titles,
+}
+fn shown(h: HWND) -> bool {
+    unsafe { IsWindow(h) != 0 && IsWindowVisible(h) != 0 }
+}
+fn normal(h: HWND) -> bool {
+    unsafe { IsZoomed(h) == 0 && IsIconic(h) == 0 }
 }
 
 impl Work {
@@ -259,18 +300,166 @@ impl Work {
         let s = on.iter().find(|s| s.key == key)?;
         Some(self.setup.layout(key, s.work).zone(id)?.pixels(s.work, self.setup.gap))
     }
+    /// The zone that a window fills exactly.
+    fn fills(&self, on: &[Screen], h: HWND) -> Option<(String, u32)> {
+        let f = frame(h);
+        let s = screen_at(on, middle(f))?;
+        let z = self.setup.layout(&s.key, s.work).zones().into_iter().find(|z| near(z.1.pixels(s.work, self.setup.gap), f, 2))?;
+        Some((s.key.clone(), z.0))
+    }
     /// Finds windows that already fill a zone, for instance after a restart.
     fn adopt(&mut self, on: &[Screen]) {
         for h in windows() {
-            if self.placed.contains_key(&(h as isize)) || unsafe { IsZoomed(h) != 0 || IsIconic(h) != 0 } {
+            if self.placed.contains_key(&(h as isize)) || !normal(h) {
                 continue;
             }
-            let f = frame(h);
-            let Some(s) = screen_at(on, middle(f)) else { continue };
-            let found = self.setup.layout(&s.key, s.work).zones().into_iter().find(|z| near(z.1.pixels(s.work, self.setup.gap), f, 2));
-            if let Some((id, _)) = found {
-                self.placed.insert(h as isize, (s.key.clone(), id));
+            if let Some((key, id)) = self.fills(on, h) {
+                self.placed.insert(h as isize, (key.clone(), id));
+                self.remember(h, key, id);
             }
+        }
+    }
+    /// This window belongs here from now on, also when its program is opened the next time.
+    fn remember(&mut self, h: HWND, screen: String, zone: u32) {
+        let Some(p) = program(h).filter(|_| ordinary(h)) else { return };
+        let (class, title, window) = (class_of(h), text_of(h), h as isize);
+        let places = self.homes.entry(p).or_default();
+        let free = |p: &Place| p.window == 0 || p.window != window && !shown(p.window as _);
+        let same = |p: &Place| p.screen == screen && p.zone == zone;
+        let had = places.iter().position(|p| p.window == window);
+        // A place left from last time is taken over rather than remembered twice.
+        let i = match places.iter().position(|p| same(p) && (free(p) || p.window == window)) {
+            Some(i) => {
+                if let Some(old) = had.filter(|old| *old != i) {
+                    places[old].window = 0;
+                }
+                i
+            }
+            None => had.unwrap_or_else(|| {
+                if places.len() >= PLACES {
+                    let i = places.iter().position(free).unwrap_or(0);
+                    places.remove(i);
+                }
+                places.push(Place::default());
+                places.len() - 1
+            }),
+        };
+        let new = Place { screen, zone, class, title, window };
+        if places[i] != new {
+            places[i] = new;
+            self.save_homes();
+        }
+    }
+    /// Taken out by hand: it need not go back next time.
+    fn forget(&mut self, h: HWND) {
+        let n: usize = self.homes.values().map(Vec::len).sum();
+        self.homes.values_mut().for_each(|v| v.retain(|p| p.window != h as isize));
+        self.homes.retain(|_, v| !v.is_empty());
+        if n != self.homes.values().map(Vec::len).sum::<usize>() {
+            self.save_homes();
+        }
+    }
+    /// Places of a program that exist on the screens we have and belong to none of its open windows (except `but`).
+    fn free(&self, on: &[Screen], p: &str, but: &[isize]) -> Vec<usize> {
+        let Some(v) = self.homes.get(p) else { return vec![] };
+        (0..v.len()).filter(|i| {
+            let p = &v[*i];
+            (p.window == 0 || but.contains(&p.window) || !shown(p.window as _)) && self.zone(on, &p.screen, p.zone).is_some()
+        }).collect()
+    }
+    /// Puts new windows where windows of their program were before.
+    fn arrive(&mut self) {
+        self.known.retain(|h| unsafe { IsWindow(*h as _) != 0 });
+        // The list begins with the window in front, which is usually the last one opened.
+        let mut new: Vec<HWND> = windows().into_iter().rev().filter(|h| !self.known.contains(&(*h as isize))).collect();
+        self.known.extend(new.iter().map(|h| *h as isize));
+        new.retain(|h| normal(*h) && !self.placed.contains_key(&(*h as isize)));
+        if new.is_empty() || !self.setup.on || !self.setup.remember {
+            return;
+        }
+        let on = screens();
+        let mut by: HashMap<String, Vec<HWND>> = HashMap::new();
+        for h in new {
+            if let Some(p) = program(h).filter(|p| self.homes.contains_key(p)) {
+                by.entry(p).or_default().push(h);
+            }
+        }
+        for (p, mut list) in by {
+            // Some programs open their windows where they were: those are right already.
+            list.retain(|h| {
+                let Some((key, id)) = self.fills(&on, *h) else { return true };
+                let ours = self.free(&on, &p, &[]).into_iter().any(|i| self.homes[&p][i].zone == id && self.homes[&p][i].screen == key);
+                if ours {
+                    self.placed.insert(*h as isize, (key.clone(), id));
+                    self.remember(*h, key, id);
+                }
+                !ours
+            });
+            self.share(&on, &p, &list);
+        }
+    }
+    /// Gives windows of one program its free places; they may keep those they have.
+    fn share(&mut self, on: &[Screen], p: &str, list: &[HWND]) {
+        let ids: Vec<isize> = list.iter().map(|h| *h as isize).collect();
+        let free = self.free(on, p, &ids);
+        let Some(places) = self.homes.get_mut(p) else { return };
+        let names = |i: &usize| (places[*i].class.clone(), places[*i].title.clone());
+        let open: Vec<_> = list.iter().map(|h| (class_of(*h), text_of(*h))).collect();
+        let (found, fit) = zones::choose(&free.iter().map(names).collect::<Vec<_>>(), &open);
+        // Windows that have a place only change it for a better one.
+        let now: Vec<usize> = ids.iter().filter_map(|h| places.iter().position(|p| p.window == *h)).collect();
+        if now.len() == list.len() && !list.is_empty() {
+            let each: usize = now.iter().zip(&open).map(|(i, o)| zones::choose(&[names(i)], std::slice::from_ref(o)).1).sum();
+            if fit <= each {
+                return;
+            }
+        }
+        for p in places.iter_mut().filter(|p| ids.contains(&p.window)) {
+            p.window = 0;
+        }
+        let mut go = vec![];
+        for (h, i) in list.iter().zip(found) {
+            if let Some(i) = i {
+                let p = &mut places[free[i]];
+                p.window = *h as isize;
+                go.push((*h, p.screen.clone(), p.zone));
+            }
+        }
+        for (h, key, id) in go {
+            self.put(h, key, id);
+            if !self.fresh.contains(&h) {
+                self.fresh.push(h);
+            }
+            self.later.push((Instant::now() + Duration::from_millis(400), Later::Check(h)));
+        }
+    }
+    /// A moment after opening, windows have their real titles: now we know better which is which.
+    fn titles(&mut self) {
+        let on = screens();
+        let mut by: HashMap<String, Vec<HWND>> = HashMap::new();
+        for h in std::mem::take(&mut self.fresh) {
+            // Not those the user has moved meanwhile.
+            let still = self.placed.get(&(h as isize)).and_then(|(k, id)| self.zone(&on, k, *id)).is_some_and(|r| normal(h) && near(r, frame(h), 12));
+            if let Some(p) = program(h).filter(|_| still) {
+                by.entry(p).or_default().push(h);
+            }
+        }
+        for (p, list) in by {
+            self.share(&on, &p, &list);
+        }
+        self.fresh.clear();
+        self.note_titles();
+    }
+    fn note_titles(&mut self) {
+        for p in self.homes.values_mut().flatten().filter(|p| p.window != 0 && shown(p.window as _)) {
+            let t = text_of(p.window as _);
+            if !t.is_empty() && t != p.title && !self.fresh.contains(&(p.window as _)) {
+                p.title = t;
+                self.stale = true;
+            }
+        }
+        if self.stale && self.saved.elapsed() > Duration::from_secs(20) {
+            self.save_homes();
         }
     }
     fn put(&mut self, h: HWND, key: String, id: u32) {
@@ -315,7 +504,6 @@ impl Work {
             return;
         }
         self.moving = Some(Moving { h, start: frame(h) });
-        unsafe { SetTimer(null_mut(), 0, 15, None) };
     }
     /// Follows the cursor: shows the zones while Shift is down.
     fn follow(&mut self) {
@@ -401,14 +589,9 @@ impl Work {
         if let Some((key, id)) = target {
             self.put(h, key.clone(), id);
             // Windows may have its own idea when a window is let go at the edge of the screen.
-            self.later.push((Instant::now() + Duration::from_millis(150), h, false));
-            if let Some(p) = program(h).filter(|_| ordinary(h)) {
-                let new = (key, id);
-                if self.homes.get(&p) != Some(&new) {
-                    self.homes.insert(p, new);
-                    self.save_homes();
-                }
-            }
+            self.later.push((Instant::now() + Duration::from_millis(150), Later::Check(h)));
+            self.fresh.retain(|f| *f != h);
+            self.remember(h, key, id);
             return;
         }
         let Some((key, id)) = self.placed.get(&(h as isize)).cloned() else { return };
@@ -419,8 +602,8 @@ impl Work {
         let same_size = (f.r - f.l, f.b - f.t) == (m.start.r - m.start.l, m.start.b - m.start.t);
         if same_size || unsafe { IsZoomed(h) } != 0 || !self.setup.together {
             self.placed.remove(&(h as isize));
-            if same_size && program(h).is_some_and(|p| self.homes.remove(&p).is_some()) {
-                self.save_homes(); // taken out by hand: it need not go back next time
+            if same_size {
+                self.forget(h);
             }
             return;
         }
@@ -445,35 +628,54 @@ impl Work {
         }
         self.settle(Some(&key));
     }
-    fn save_homes(&self) {
+    fn save_homes(&mut self) {
+        (self.stale, self.saved) = (false, Instant::now());
         if let Err(e) = zones::save_homes(&self.homes) {
             log(format!("window layout: {e}"));
         }
     }
     fn front(&mut self, h: HWND) {
-        if h.is_null() || !self.seen.insert(h as isize) {
+        if h.is_null() || !self.setup.on {
+            return;
+        }
+        self.note_titles();
+        if !self.seen.insert(h as isize) {
+            // Back from being minimized, or moved by something else: it may fill a zone we do not know of.
+            if !self.placed.contains_key(&(h as isize)) && ordinary(h) && normal(h) {
+                if let Some((key, id)) = self.fills(&screens(), h) {
+                    self.placed.insert(h as isize, (key.clone(), id));
+                    self.remember(h, key, id);
+                }
+            }
             return;
         }
         if self.seen.len() > 600 {
             self.seen.retain(|h| unsafe { IsWindow(*h as _) != 0 });
         }
-        if self.setup.on && self.setup.remember {
-            self.later.push((Instant::now() + Duration::from_millis(200), h, true));
-        }
+        self.expect();
+    }
+    /// A program is opening: its windows come one by one, and not all of them come to the front.
+    fn expect(&mut self) {
+        let now = Instant::now();
+        self.later.retain(|l| l.1 != Later::Titles);
+        self.later.extend([200, 900, 2500].map(|ms| (now + Duration::from_millis(ms), Later::Arrive)));
+        self.later.push((now + Duration::from_millis(2800), Later::Titles));
     }
     fn look_again(&mut self) {
         let now = Instant::now();
         let (due, rest): (Vec<_>, Vec<_>) = self.later.drain(..).partition(|l| l.0 <= now);
         self.later = rest;
-        for (_, h, new) in due {
-            if !new {
-                if let Some((key, id)) = self.placed.get(&(h as isize)).cloned() {
-                    self.put(h, key, id);
+        for (_, l) in due {
+            match l {
+                Later::Check(h) => {
+                    // A program that maximizes its new window is left alone.
+                    let leave = self.moving.is_some() || self.fresh.contains(&h) && !normal(h);
+                    if let Some((key, id)) = self.placed.get(&(h as isize)).cloned().filter(|_| !leave) {
+                        self.put(h, key, id);
+                    }
                 }
-            } else if ordinary(h) && unsafe { IsZoomed(h) == 0 && IsIconic(h) == 0 } && !self.placed.contains_key(&(h as isize)) {
-                if let Some((key, id)) = program(h).and_then(|p| self.homes.get(&p).cloned()) {
-                    self.put(h, key, id);
-                }
+                Later::Arrive => self.arrive(),
+                Later::Titles => self.titles(),
             }
         }
     }
@@ -495,12 +697,28 @@ pub fn start() {
         for e in [EVENT_SYSTEM_MOVESIZESTART, EVENT_SYSTEM_MOVESIZEEND, EVENT_SYSTEM_FOREGROUND] {
             SetWinEventHook(e, e, null_mut(), Some(event), 0, 0, WINEVENT_OUTOFCONTEXT | WINEVENT_SKIPOWNPROCESS);
         }
-        let mut w = Work { setup: Setup::load(), homes: zones::homes(), seen: windows().into_iter().map(|h| h as isize).collect(),
+        // Right after signing in, windows that are already open were opened by Windows: they are new to us as well.
+        let early = just_signed_in();
+        let open: HashSet<isize> = if early { HashSet::new() } else { windows().into_iter().map(|h| h as isize).collect() };
+        let mut w = Work { setup: Setup::load(), homes: zones::homes(), seen: open.clone(), known: open, fresh: vec![], stale: false, saved: Instant::now(),
             placed: HashMap::new(), moving: None, shown: vec![], target: None, later: vec![] };
         if w.setup.on {
             w.adopt(&screens());
+            w.expect();
         }
-        while GetMessageW(&mut m, null_mut(), 0, 0) > 0 {
+        let (mut timer, mut rate) = (0, 0);
+        loop {
+            let want = if w.moving.is_some() { 15 } else if !w.later.is_empty() { 50 } else { 0 };
+            if want != rate {
+                if timer != 0 {
+                    KillTimer(null_mut(), timer);
+                }
+                timer = if want != 0 { SetTimer(null_mut(), 0, want, None) } else { 0 };
+                rate = want;
+            }
+            if GetMessageW(&mut m, null_mut(), 0, 0) <= 0 {
+                return;
+            }
             match m.message {
                 M_EVENT if m.hwnd.is_null() => match m.wParam as u32 {
                     EVENT_SYSTEM_MOVESIZESTART => w.start(m.lParam as _),
@@ -511,16 +729,10 @@ pub fn start() {
                 WM_TIMER if m.hwnd.is_null() => {
                     w.follow();
                     w.look_again();
-                    if w.moving.is_none() && w.later.is_empty() {
-                        KillTimer(null_mut(), m.wParam);
-                    }
                 }
                 _ => {
                     DispatchMessageW(&m);
                 }
-            }
-            if !w.later.is_empty() && m.message == M_EVENT {
-                SetTimer(null_mut(), 0, 50, None);
             }
         }
     });

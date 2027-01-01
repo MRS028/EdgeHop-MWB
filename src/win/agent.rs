@@ -555,7 +555,11 @@ fn action(id: usize) {
         },
         9 => input::toggle(),
         12 => spawn(|| balloon(match crate::zones::arrangements().first() {
-            Some(a) => zones::report(a),
+            Some(a) => {
+                let s = zones::report(a);
+                zones::reload(); // takes note of where they are now
+                s
+            }
             None => "No window arrangement is saved yet. Save one under Window layout.".into(),
         })),
         13 => start_self(&["--app", "zones"], false),
