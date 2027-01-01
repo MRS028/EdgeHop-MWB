@@ -125,6 +125,14 @@ cargo test
 2. Add the page to `pages()` in `src/win/app/mod.rs`. It then appears in the sidebar.
 3. Optionally, add its name to `PAGE_IDS` so that it can be opened directly, and add a card in `home.rs`.
 
+## License
+
+Copyright (C) 2026-2027 Md. Rifat Sheikh
+
+EdgeHop is free software: you can redistribute it and/or modify it under the terms of the [GNU General Public License](LICENSE) as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. If you distribute a modified version, you must keep the copyright notices, state your changes and publish your source code under the same license.
+
+EdgeHop comes without any warranty. Versions 1.2.0 to 1.2.2 were released under the MIT license.
+
 ## Author
 
 Developed by [Md. Rifat Sheikh](https://github.com/MRS028).
