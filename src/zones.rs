@@ -418,8 +418,54 @@ impl Default for Setup {
         Setup { on: true, remember: true, together: true, gap: 8, screens: BTreeMap::new() }
     }
 }
-/// Zone of each program, by screen.
-pub type Homes = BTreeMap<String, (String, u32)>;
+/// Where one window of a program belongs.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct Place {
+    pub screen: String,
+    pub zone: u32,
+    pub class: String,
+    /// The last title we saw: tells the windows of a program apart.
+    pub title: String,
+    /// The window that has this place now; 0 for none.
+    #[serde(skip)]
+    pub window: isize,
+}
+/// The places of each program's windows.
+pub type Homes = BTreeMap<String, Vec<Place>>;
+/// More windows of one program than this are not remembered.
+pub const PLACES: usize = 24;
+
+/// How much two titles have in common. "main.rs - app - Editor" and "lib.rs - app - Editor" share two parts.
+fn likeness(a: &str, b: &str) -> usize {
+    if a == b {
+        return 100;
+    }
+    let parts = |s: &str| s.split(['-', '\u{2013}', '\u{2014}', '|']).map(|p| p.trim().to_lowercase()).filter(|p| !p.is_empty()).collect::<Vec<_>>();
+    let b = parts(b);
+    parts(a).iter().filter(|p| b.contains(p)).count()
+}
+/// Gives each window (class, title) one of the places: the most similar titles first, otherwise in order.
+/// Also tells how well they fit altogether.
+pub fn choose(places: &[(String, String)], windows: &[(String, String)]) -> (Vec<Option<usize>>, usize) {
+    let mut pairs = vec![];
+    for (w, win) in windows.iter().enumerate() {
+        for (p, place) in places.iter().enumerate() {
+            if place.0.is_empty() || place.0 == win.0 {
+                pairs.push((std::cmp::Reverse(likeness(&place.1, &win.1)), w, p));
+            }
+        }
+    }
+    pairs.sort();
+    let (mut out, mut used, mut sum) = (vec![None; windows.len()], vec![false; places.len()], 0);
+    for (fit, w, p) in pairs {
+        if out[w].is_none() && !used[p] {
+            (out[w], used[p]) = (Some(p), true);
+            sum += fit.0;
+        }
+    }
+    (out, sum)
+}
 
 /// Windows as they stood when the user saved them.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -464,7 +510,18 @@ impl Setup {
     }
 }
 pub fn homes() -> Homes {
-    read("zones-programs.json").unwrap_or_default()
+    // Until version 1.3.1 there was one zone per program.
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Any {
+        Places(Vec<Place>),
+        One((String, u32)),
+    }
+    let all: BTreeMap<String, Any> = read("zones-programs.json").unwrap_or_default();
+    all.into_iter().map(|(k, v)| (k, match v {
+        Any::Places(p) => p,
+        Any::One((screen, zone)) => vec![Place { screen, zone, ..Place::default() }],
+    })).collect()
 }
 pub fn save_homes(h: &Homes) -> io::Result<()> {
     write("zones-programs.json", h)
@@ -668,6 +725,19 @@ mod tests {
         assert_eq!((a.l, a.t, a.b, b.r), (-1911, 9, 1031, -9));
         assert_eq!(b.l - a.r, 9);
         assert_eq!(z[0].1.pixels(work, 0), Rect { l: -1920, t: 0, r: -960, b: 1040 });
+    }
+    #[test]
+    fn several_windows_of_a_program() {
+        let v = |s: &[&str]| s.iter().map(|t| ("W".to_string(), t.to_string())).collect::<Vec<_>>();
+        let places = v(&["main.rs - shop - Editor", "a.py - brain - Editor", "Welcome - Editor"]);
+        // opened in another order, with other files: the project decides
+        assert_eq!(choose(&places, &v(&["b.py - brain - Editor", "x - Editor", "lib.rs - shop - Editor"])).0, [Some(1), Some(2), Some(0)]);
+        // nothing to go by: first come, first served
+        assert_eq!(choose(&places, &v(&["", "", "", ""])).0, [Some(0), Some(1), Some(2), None]);
+        assert_eq!(choose(&places, &v(&["Welcome - Editor"])), (vec![Some(2)], 100));
+        // another kind of window of the same program has no claim
+        assert_eq!(choose(&places, &[("Dialog".into(), "Welcome - Editor".into())]).0, [None]);
+        assert_eq!(choose(&[(String::new(), String::new())], &v(&["any"])).0, [Some(0)]);
     }
     #[test]
     fn windows_find_their_place_again() {
