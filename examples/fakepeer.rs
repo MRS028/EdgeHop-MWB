@@ -272,6 +272,55 @@ fn main() {
     say(Ctl::Drop { paths: vec![two.to_string_lossy().into()] }); nap(1500);
     let found = sh("find /tmp/wp/drive_c/users /root/Downloads -path '*EdgeHop/dropped*' -newermt '-10 seconds' 2>/dev/null");
     check("a dropped file is copied", !found.is_empty(), found);
+
+    // --- a desktop that refuses input (UAC prompt, lock screen) ---
+    let refuse = run_dir.join("refuse-desktop");
+    let push = |ms: u64| for i in 0..ms / 50 {
+        say(Ctl::Move { dx: if i % 2 == 0 { -9 } else { 9 }, dy: 0 });
+        nap(50);
+    };
+    let refused = || {
+        let mut n = 0;
+        while let Ok(m) = inbox.try_recv() {
+            n += matches!(m, Ctl::Leave { blocked: true, .. }) as u32;
+        }
+        n
+    };
+    say(Ctl::Enter { at: 32768 });
+    push(500);
+    refused();
+    std::fs::write(&refuse, "").unwrap();
+    push(350);
+    std::fs::remove_file(&refuse).unwrap();
+    push(1500);
+    check("a short refusal does not interrupt", refused() == 0, String::new());
+    std::fs::write(&refuse, "").unwrap();
+    let three = base.join("behind-prompt.txt");
+    std::fs::write(&three, "by mouse").unwrap();
+    say(Ctl::Enter { at: 32768 });
+    say(Ctl::Move { dx: -30, dy: 200 });
+    say(Ctl::Carry { count: 1 });
+    push(2500);
+    check("files being dragged are not sent back", refused() == 0, String::new());
+    say(Ctl::Drop { paths: vec![three.to_string_lossy().into()] });
+    nap(1500);
+    let found = sh("find /tmp/wp/drive_c/users /root/Downloads -path '*EdgeHop/behind-prompt*' -newermt '-10 seconds' 2>/dev/null");
+    check("they arrive although the desktop is closed", !found.is_empty(), found);
+    push(2000);
+    check("a real prompt returns control once", refused() == 1, String::new());
+    std::fs::remove_file(&refuse).unwrap();
+
+    // --- and the other way round: we refuse, the agent tells its user only once ---
+    let notes = || std::fs::read_to_string(run_dir.join("edgehop.log")).unwrap_or_default();
+    let count = |s: &str| notes().matches(s).count();
+    for blocked in [true, true, true, false, true] {
+        sh(combo);
+        nap(300);
+        say(Ctl::Leave { at: 32768, blocked, carry: vec![] });
+        nap(300);
+    }
+    let (got, shown) = (count("the other PC refused our input"), count("told: The other PC is showing"));
+    check("the user is told once, and again after it worked", got == 4 && shown == 2, format!("{got} {shown}"));
     println!("{failed} failed");
     std::process::exit((failed > 0) as i32);
 }
