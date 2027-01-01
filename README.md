@@ -60,7 +60,8 @@ Copied files of up to 200 MB transfer automatically. The limit can be changed in
 
 Open **Window layout** in the sidebar. Each screen has its own layout, and everything is saved automatically.
 
-- **Choose a layout** from the ready-made ones, or build your own: point at a zone to split or remove it, and drag the lines between zones.
+- **Choose a layout** from the ready-made ones, or set the number of columns (up to 8) and rows (up to 6).
+- **Shape it freely:** drag the lines to change sizes, drag from one zone to another to join them, and point at a zone to split or remove it. Every column can have its own rows.
 - **Place a window:** start dragging it, hold `Shift`, and let it go over a zone.
 - **Resize:** drag the edge of a window in a zone, and its neighbours resize with it.
 - **Programs remember their zone:** the next time you open one, its window goes back there. Drag it out without `Shift` to end this.
