@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Small drawing toolkit on Direct2D. Pages redraw completely on every event and ask in the same breath
 //! whether something was clicked; there are no widget objects to keep in step.
 use crate::win::util::*;

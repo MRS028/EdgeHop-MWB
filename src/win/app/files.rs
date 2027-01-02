@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The other PC's files.
 use super::{ui::*, *};
 use crate::files::{Progress, Session};

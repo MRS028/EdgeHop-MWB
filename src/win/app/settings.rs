@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 use super::{ui::*, *};
 use crate::config;
 use crate::proto::{Clip, Side};
@@ -174,7 +176,7 @@ impl Page for Settings {
         if let Some(p) = self.problem.clone() {
             ui.para(rect(x + bw + 16.0, y + 1.0, (a.w - bw - 16.0).max(200.0), 60.0), &p, 13.0, t.hop);
         } else {
-            ui.text(rect(x + bw + 16.0, y, 300.0, 38.0), concat!("EdgeHop ", env!("CARGO_PKG_VERSION")), 12.5, false, t.muted, Align::Left);
+            ui.text(rect(x + bw + 16.0, y, 440.0, 38.0), concat!("EdgeHop ", env!("CARGO_PKG_VERSION"), "  \u{b7}  \u{a9} 2026-2027 Md. Rifat Sheikh"), 12.5, false, t.muted, Align::Left);
         }
         self.draft = Some(c);
     }

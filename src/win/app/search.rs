@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Finds files by name while you type, on this PC or the other one.
 use super::{ui::*, *};
 use crate::proto::{Answer, Ask, Hit, Open};

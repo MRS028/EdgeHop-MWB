@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 use super::{ui::*, *};
 use crate::win::zones as place;
 use crate::zones::{self, Arrangement, Node, Part, Setup, COLUMNS, PRESETS, ROWS};

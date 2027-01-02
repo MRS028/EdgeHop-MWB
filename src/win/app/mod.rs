@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The EdgeHop window: a side bar and one page per feature.
 //!
 //! To add a feature: write a type implementing `Page` in its own file and add it to `pages()`.
