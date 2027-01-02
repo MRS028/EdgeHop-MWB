@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 #[cfg(windows)]
 const HELP: &str = "EdgeHop command line. Run it from an administrator terminal.
 
