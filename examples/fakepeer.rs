@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Plays the second PC against a real agent (test build, under Wine). See tests/wine.sh.
 use edgehop::{files, net, proto::*};
 use std::net::{SocketAddr, TcpListener};
