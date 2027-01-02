@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Looks for a new release on GitHub and installs it when the user asks for it.
 use super::{install, util::*};
 use crate::net::err;

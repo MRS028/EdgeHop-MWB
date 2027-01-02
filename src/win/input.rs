@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Low-level hooks on the PC you are sitting at, and input injection on the other one.
 use super::{agent, drag, util::*};
 use crate::edge::{self, Pt, Rect};

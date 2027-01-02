@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Copies the program to Program Files and starts it, elevated, at every logon.
 use super::{agent, util::*};
 use crate::net::err;
@@ -124,6 +126,7 @@ pub fn install(user: &str) -> io::Result<()> {
     hidden("netsh", &["advfirewall", "firewall", "add", "rule", "name=EdgeHop", "dir=in", "action=allow", "profile=any",
         "remoteip=localsubnet", &format!("program={exe}")])?;
     for (n, v) in [("DisplayName", "EdgeHop"), ("DisplayVersion", env!("CARGO_PKG_VERSION")), ("DisplayIcon", exe.as_str()),
+        ("Publisher", "Md. Rifat Sheikh"),
         ("UninstallString", &format!("\"{exe}\" --uninstall"))] {
         hidden("reg", &["add", UNINSTALL, "/v", n, "/d", v, "/f"])?;
     }

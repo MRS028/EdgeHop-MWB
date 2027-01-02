@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Fills the index from Windows: the NTFS file table in one go, then only what changed since.
 use super::util::*;
 use crate::index::{self, Mark, Query, Vol, ROOT};

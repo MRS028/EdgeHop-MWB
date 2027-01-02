@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Clipboard access. Everything here runs on the UI thread, which owns the listener window.
 use super::util::*;
 use crate::proto::Clip;

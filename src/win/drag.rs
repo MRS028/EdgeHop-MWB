@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Dragging files from one PC to the other.
 //!
 //! Windows tells nobody what is being dragged until it is dropped. So when a file drag reaches the shared

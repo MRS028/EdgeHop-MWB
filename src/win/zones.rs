@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Puts windows into zones: Shift + drag, programs that return to their zone, neighbours that resize together.
 //!
 //! One thread waits for Windows to say that a window starts or stops moving; between those moments it sleeps.

@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Terminal: a ConPTY session on the remote PC, shown in a normal console window on this one.
 use super::util::*;
 use crate::net::{err, Rx, Tx};

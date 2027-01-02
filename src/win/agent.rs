@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! The background program: one encrypted link, hooks, clipboard and tray icon.
 use super::{clip, drag, input, shell, update, usn, util::*, zones};
 use crate::config::{self, Config};

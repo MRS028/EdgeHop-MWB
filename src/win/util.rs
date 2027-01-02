@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 use crate::net::err;
 use std::ffi::{c_void, OsStr};
 use std::io::{self, Write};
