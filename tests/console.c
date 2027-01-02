@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Talks to its console directly; Wine's cmd.exe cannot run inside a pseudo console. */
 #include <windows.h>
 #include <stdio.h>

@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* Stands in for Explorer: a window whose drag hands one file to whatever accepts files under the cursor. */
 #include <windows.h>
 #include <shellapi.h>

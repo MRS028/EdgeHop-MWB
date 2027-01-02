@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026-2027 Md. Rifat Sheikh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # End-to-end test of the Windows build on Linux. Usage: tests/wine.sh <dir with edgehop.exe built with --features testhooks>
 set -e
 BIN=$(realpath "$1"); KEY=ABCD-EFGH-JKMN-PQRS-TVWX

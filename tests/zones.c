@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 /* A plain window that reports where it is, and announces moves as Windows does (Wine does not). Usage: zones.exe <title> <x> <y> <w> <h> <file> */
 #include <windows.h>
 #include <stdio.h>

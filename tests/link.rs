@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 use edgehop::{files, net, proto::*};
 use std::{fs, net::TcpListener, thread, time::Duration};
 

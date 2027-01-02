@@ -1,4 +1,6 @@
 #!/bin/bash
+# Copyright (C) 2026-2027 Md. Rifat Sheikh
+# SPDX-License-Identifier: GPL-3.0-or-later
 # Window layouts on real windows, under Wine. Usage: tests/zones.sh <dir with edgehop.exe built with --features testhooks>
 BIN=$(realpath "$1"); RUN=zones$(date +%s); PREFIX=${WINEPREFIX:-/tmp/wp}; P=$PREFIX/drive_c/edgehop-test/$RUN; W="C:\\edgehop-test\\$RUN"
 export DISPLAY=:77; mkdir -p "$P"; touch "$P/offline"
