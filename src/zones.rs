@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Window layouts: how a screen is divided into zones, and what is remembered about it.
 //! Everything here is plain arithmetic on a screen of size 1 x 1; `win::zones` applies it to real windows.
 use crate::edge::{Pt, Rect};

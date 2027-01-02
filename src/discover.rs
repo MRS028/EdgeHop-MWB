@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Finds the paired PC with small UDP broadcasts. Only a PC holding the same key recognises one;
 //! the TCP handshake is still what proves identity.
 use blake2::{Blake2s256, Digest};

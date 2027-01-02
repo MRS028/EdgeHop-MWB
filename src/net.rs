@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Encrypted, authenticated message channel over TCP.
 //! Noise NNpsk0: both ends must hold the same pairing key or the handshake fails.
 use serde::{de::DeserializeOwned, Serialize};

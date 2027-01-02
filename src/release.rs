@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! What GitHub says about the newest release, and whether a download really is that release.
 use crate::net::err;
 use sha2::{Digest, Sha256};

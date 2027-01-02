@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! Pure geometry: when the cursor leaves one PC and where it lands on the other.
 use crate::proto::Side;
 

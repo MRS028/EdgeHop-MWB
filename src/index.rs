@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! File name index behind the Search page: every name in memory, matched by brute force.
 //! One volume is a flat text buffer plus 12 bytes per file; a file is addressed by its NTFS record number.
 use std::collections::HashMap;

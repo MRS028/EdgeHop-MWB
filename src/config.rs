@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 use crate::proto::{Side, PORT};
 use blake2::{Blake2s256, Digest};
 use serde::{Deserialize, Serialize};

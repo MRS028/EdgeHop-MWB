@@ -1,3 +1,5 @@
+// Copyright (C) 2026-2027 Md. Rifat Sheikh
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! File browsing and transfer, both ends.
 use crate::net::{err, Rx, Tx};
 use crate::proto::{Entry, Item, Req, Resp};
